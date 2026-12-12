@@ -16,7 +16,7 @@ narrates the results back into chat.
 
 > 🎲 **Made by the team behind [Tapestria](https://tapestria.quest)**, an AI-run tabletop
 > RPG set in Aethernia, a persistent dark-fantasy world that every player shares. Nat20
-> is the rules engine Tapestria runs on. If you like real 5e rules under your AI
+> is the rules engine the game runs on. If you like real 5e rules under your AI
 > roleplay, **[join the Tapestria alpha waitlist](https://tapestria.quest)**.
 
 This repo is **only** the browser-side extension. It does not ship, install,
