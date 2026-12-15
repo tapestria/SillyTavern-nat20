@@ -1,11 +1,23 @@
 # SillyTavern-nat20
 
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](./LICENSE)
+[![Engine: nat20](https://img.shields.io/badge/engine-nat20-green.svg)](https://github.com/tapestria/nat20)
+[![By: tapestria.quest](https://img.shields.io/badge/by-tapestria.quest-8a2be2.svg)](https://tapestria.quest)
+
+**Real 5e SRD dice and rules in your SillyTavern chats.** The model narrates; the
+rules engine decides attacks, damage, checks, saves and spells.
+
 A [SillyTavern](https://github.com/SillyTavern/SillyTavern) UI extension that
 talks to `nat20-bridge`, a localhost FastAPI sidecar around the
 [nat20](https://github.com/tapestria/nat20) SRD 5.2 rules engine. It lets a
 SillyTavern chat resolve real 5e combat mechanics (attacks, checks, saves,
 spellcasting, etc.) instead of relying on the LLM to freehand dice math, and
 narrates the results back into chat.
+
+> 🎲 **Made by the team behind [Tapestria](https://tapestria.quest)**, an AI-run tabletop
+> RPG set in Aethernia, a persistent dark-fantasy world that every player shares. Nat20
+> is the rules engine the game runs on. If you like real 5e rules under your AI
+> roleplay, **[join the Tapestria alpha waitlist](https://tapestria.quest)**.
 
 This repo is **only** the browser-side extension. It does not ship, install,
 or configure the bridge itself — the bridge is a separate process you start
@@ -169,3 +181,10 @@ npm test
 ## License
 
 AGPL-3.0-or-later — see [LICENSE](./LICENSE).
+
+---
+
+Built by the [Tapestria](https://github.com/tapestria) team. Nat20 is the deterministic
+rules oracle behind [Tapestria](https://tapestria.quest), an AI-run tabletop RPG where
+every player's choices change one shared, persistent world. Join the alpha waitlist at
+**[tapestria.quest](https://tapestria.quest)**.
