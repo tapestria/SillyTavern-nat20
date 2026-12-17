@@ -6,10 +6,13 @@
 // later tasks (slash commands, popups, etc.) should call the exports below
 // rather than reaching into `getCtx()` themselves.
 
+import { extensionFolder } from './folder.js';
 import { renderGrid } from './grid.js';
 
 const MODULE = 'nat20';
-const EXTENSION_ID = 'SillyTavern-nat20';
+// The install folder's real name, so the settings panel loads after a fork or
+// a rename of the repository (SillyTavern names the folder after the URL).
+const EXTENSION_ID = extensionFolder(import.meta.url);
 const DEFAULTS = { bridgeUrl: 'http://127.0.0.1:8020', roster: {} };
 
 // The bridge combat_id of the in-progress fight, if any — module-level
