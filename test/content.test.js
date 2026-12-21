@@ -34,7 +34,10 @@ test('the help and the JSON error put category= before the JSON', async () => {
 
 test('a class slug from imported JSON stays one path segment', async () => {
     st.context.extensionSettings.nat20.roster = {
-        X: { name: 'X', entity_id: 'char:x', build: { class_slug: 'a/b?c' }, hp_current: 1, hp_max: 2 },
+        X: {
+            name: 'X', entity_id: 'char:x', build: {}, hp_current: 1, hp_max: 2,
+            character_level: 1, class_slug: 'a/b?c', skill_proficiencies: [], save_proficiencies: [],
+        },
     };
 
     await st.call('nat20-rest', { pc: 'X' }, 'long');

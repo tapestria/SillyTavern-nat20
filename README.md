@@ -74,7 +74,7 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | `/nat20-party` | List roster PCs with class/level/HP/summary. |
 | `/nat20-pc-remove <name>` | Remove a PC from the roster. |
 | `/nat20-equip <name> <item-slug>` | Add an item to a PC's equipment and re-validate, e.g. `/nat20-equip Elara hb-frost-brand`. |
-| `/nat20-rest pc=<name> dice=<n> short` / `/nat20-rest pc=<name> long` | Short or long rest for a roster PC. |
+| `/nat20-rest pc=<name> dice=<n> short` / `/nat20-rest pc=<name> long` | Short or long rest for a roster PC. Reports the HP actually regained. |
 | `/nat20-fight [party=<name,name,...>] <monster-slug>...` | Start a combat against the given monster slugs (each instantiated separately, so repeat a slug for multiple copies). `party=` defaults to the whole roster; errors if the roster is empty. Stores the returned `combat_id` for subsequent turn commands. |
 | `/nat20-attack weapon=<slug> [pc=<name>] <target>` / `/nat20-attack action=<id> [pc=<summon>] <target>` | Submit an attack intent. `pc=` picks the actor explicitly: a party PC in the fight, or a creature one of them summoned (Summon Dragon's Draconic Spirit); otherwise the current actor, if it's one of those. A summon attacks with an action from its stat block (`action=rend`). `<target>` matches an `entity_id` exactly, then a whole combatant name, then a name prefix (names case-insensitive); when several match, dead combatants are skipped unless only the dead match (errors on no match or ambiguous matches). |
 | `/nat20-cast [pc=<name>] [slot=<level>] <spell-slug> [<target>]` | Submit a cast-spell intent; `slot=` upcasts; target is optional for self-targeted spells. |
@@ -146,6 +146,8 @@ Settings persist under SillyTavern's `extensionSettings.nat20`:
             "hp_current": 0,
             "hp_max": 0,
             "dice_remaining": 0,
+            "character_level": 0,
+            "class_slug": "...",
             "skill_proficiencies": [],
             "save_proficiencies": [],
             "summary": "..."
@@ -189,6 +191,9 @@ loose shape — exact wording/rolls will vary.
 
 ## Known limitations
 
+- **A multiclass character's rest rolls one hit die size**, that of the class
+  the bridge names as its class, for every die: the bridge's rest takes a single
+  size.
 - **Expertise is not applied** to `/nat20-check`: the bridge's check takes
   proficiencies only, so an expert skill adds the proficiency bonus once.
 - Engine gaps (stat blocks it can't run yet, features that raise) are tracked

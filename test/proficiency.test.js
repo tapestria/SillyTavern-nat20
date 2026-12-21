@@ -15,7 +15,7 @@ beforeEach(() => {
         if (path === '/v1/party/validate') {
             return [200, {
                 member: {
-                    entity_id: 'char:brom', hp_max: 22, hp_current: 22,
+                    entity_id: 'char:brom', hp_max: 22, hp_current: 22, character_level: 3, class_slug: 'fighter',
                     skill_proficiencies: ['athletics', 'sleight-of-hand'], save_proficiencies: ['con', 'str'],
                 },
                 summary: 'Brom',

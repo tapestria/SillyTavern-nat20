@@ -63,7 +63,9 @@ export function writeBackHp(roster, residualHp = {}) {
  */
 export function partyLine(entry) {
     if (!entry.summary) {
-        const classLevel = entry.build ? `${entry.build.class_slug} ${entry.build.level}` : '';
+        const classLevel = entry.build
+            ? `${entry.class_slug ?? entry.build.class_slug} ${entry.character_level ?? entry.build.level}`
+            : '';
         return `**${entry.name}** (${classLevel}) — HP ${entry.hp_current}/${entry.hp_max}`;
     }
     return entry.summary.replace(/HP \d+\/\d+(?=, AC )/, `HP ${entry.hp_current}/${entry.hp_max}`);
@@ -106,12 +108,42 @@ function validateBody(entry) {
     };
 }
 
-// An entry saved by an earlier version has no proficiency lists; ask the
-// bridge for them once and keep them.
-async function ensureProficiencies(entry) {
-    if (entry.skill_proficiencies && entry.save_proficiencies) return;
+// The level an entry's hit dice were counted against. Earlier versions stored
+// only the build, where a multiclass one has no `level`, and counted 1.
+function countedLevel(entry) {
+    return entry.character_level ?? (Number(entry.build?.level) || 1);
+}
+
+/**
+ * What the roster keeps of a validated `member`: level, class, proficiencies.
+ * `build` cannot say the first two when it lists several `classes`.
+ */
+function derivedFrom(member) {
+    return {
+        character_level: member.character_level,
+        class_slug: member.class_slug,
+        ...proficienciesOf(member),
+    };
+}
+
+/**
+ * The hit dice left once `before` (an entry already on the roster) is at
+ * `level`: a level gained brings its die with it.
+ */
+export function hitDiceAfter(before, level) {
+    if (!before) return level;
+    const counted = countedLevel(before);
+    const remaining = before.dice_remaining ?? counted;
+    return Math.min(remaining + Math.max(0, level - counted), level);
+}
+
+// An entry saved by an earlier version lacks what is derived from a validated
+// character; ask the bridge once and keep it.
+async function ensureDerived(entry) {
+    if (entry.character_level && entry.skill_proficiencies && entry.save_proficiencies) return;
     const result = await bridgeFetch('/v1/party/validate', { method: 'POST', body: validateBody(entry) });
-    Object.assign(entry, proficienciesOf(result.member));
+    const dice = hitDiceAfter(entry, result.member.character_level);
+    Object.assign(entry, derivedFrom(result.member), { dice_remaining: dice });
     saveSettings();
 }
 
@@ -219,15 +251,9 @@ async function checkCommand(kind, named, arg) {
         return '';
     }
 
-    const build = entry.build ?? {};
-    const abilityScores = build.ability_scores ?? {};
-    const level = Number(build.level) || 1;
-    const proficiencyBonus = 2 + Math.floor((level - 1) / 4);
-
     const body = {
         kind,
-        ability_scores: abilityScores,
-        proficiency_bonus: proficiencyBonus,
+        ability_scores: entry.build?.ability_scores ?? {},
     };
 
     let label;
@@ -246,7 +272,8 @@ async function checkCommand(kind, named, arg) {
     }
 
     const result = await run(async () => {
-        await ensureProficiencies(entry);
+        await ensureDerived(entry);
+        body.proficiency_bonus = 2 + Math.floor((entry.character_level - 1) / 4);
         body.proficient_skills = entry.skill_proficiencies;
         body.proficient_saves = entry.save_proficiencies;
         return bridgeFetch('/v1/check', { method: 'POST', body });
@@ -321,7 +348,6 @@ async function validateAndStore(requestBody, { storeKey, existingEntry } = {}) {
     const { result, sent } = validated;
 
     const settings = getSettings();
-    const level = Number(requestBody.build?.level) || 1;
     const hpMax = result.member.hp_max;
     const hpCurrent = requestBody.hp_current !== undefined
         ? (result.member.hp_current ?? hpMax)
@@ -334,8 +360,8 @@ async function validateAndStore(requestBody, { storeKey, existingEntry } = {}) {
         entity_id: result.member.entity_id,
         hp_max: hpMax,
         hp_current: hpCurrent,
-        dice_remaining: existingEntry?.dice_remaining ?? level,
-        ...proficienciesOf(result.member),
+        dice_remaining: hitDiceAfter(existingEntry, result.member.character_level),
+        ...derivedFrom(result.member),
         summary: result.summary,
     };
     settings.roster[key] = entry;
@@ -349,10 +375,13 @@ async function validateAndStore(requestBody, { storeKey, existingEntry } = {}) {
 const hitDieCache = new Map();
 
 async function getHitDieSize(classSlug) {
+    // Without a slug the route is the class list, which has no hit die.
+    if (!classSlug) throw new Error('the bridge names no class for this character, so its hit die is unknown');
     if (hitDieCache.has(classSlug)) return hitDieCache.get(classSlug);
     const entry = await bridgeFetch(`/v1/srd/classes/${encodeURIComponent(classSlug)}`);
     const match = /^d(\d+)$/.exec(String(entry.hit_die ?? '').trim());
-    const size = match ? Number(match[1]) : 8;
+    if (!match) throw new Error(`cannot read the hit die of class "${classSlug}"`);
+    const size = Number(match[1]);
     hitDieCache.set(classSlug, size);
     return size;
 }
@@ -547,7 +576,8 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             entry.hp_max = result.member.hp_max;
             entry.hp_current = result.member.hp_current ?? result.member.hp_max;
             entry.summary = result.summary;
-            Object.assign(entry, proficienciesOf(result.member));
+            entry.dice_remaining = hitDiceAfter(entry, result.member.character_level);
+            Object.assign(entry, derivedFrom(result.member));
             saveSettings();
             await postToChat(`✅ ${result.summary}`);
             return entry.entity_id ?? '';
@@ -588,17 +618,17 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
                 }
             }
 
-            const build = entry.build ?? {};
-            const level = Number(build.level) || 1;
-            const diceRemaining = entry.dice_remaining ?? level;
-            const conModifier = Math.floor((Number(build.ability_scores?.con ?? 10) - 10) / 2);
+            const conModifier = Math.floor((Number(entry.build?.ability_scores?.con ?? 10) - 10) / 2);
+            let hpBefore;
 
             const result = await run(async () => {
-                const hitDieSize = await getHitDieSize(String(build.class_slug ?? ''));
+                await ensureDerived(entry);
+                const hitDieSize = await getHitDieSize(entry.class_slug);
+                hpBefore = entry.hp_current;
                 const body = {
                     hit_die_size: hitDieSize,
-                    dice_remaining: diceRemaining,
-                    dice_total: level,
+                    dice_remaining: entry.dice_remaining ?? entry.character_level,
+                    dice_total: entry.character_level,
                     hp_current: entry.hp_current,
                     hp_max: entry.hp_max,
                 };
@@ -614,7 +644,9 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             entry.hp_current = result.hp_current;
             entry.dice_remaining = result.dice_remaining;
             saveSettings();
-            await postToChat(`💤 ${entry.name} takes a ${restKind} rest — heals ${result.healed}, ` +
+            // The change in HP: the bridge's `healed` is what was rolled, which
+            // can be more than the character was missing.
+            await postToChat(`💤 ${entry.name} takes a ${restKind} rest — heals ${entry.hp_current - hpBefore}, ` +
                 `HP ${entry.hp_current}/${entry.hp_max}, hit dice remaining ${entry.dice_remaining}`);
             return String(entry.hp_current);
         });
