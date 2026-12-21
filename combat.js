@@ -92,12 +92,17 @@ async function postCombatResult(result) {
     else if (fallen === 'party') await postToChat('⚔️ The whole party is dead — /nat20-end to close the fight.');
 }
 
+// A bare `|` in a cell would end it and break the row.
+function tableCell(text) {
+    return String(text).replace(/\|/g, '\\|');
+}
+
 /** The markdown turn-order table /nat20-status posts. */
 export function renderStatus(view) {
     const rows = (view.order ?? []).map((o) => {
         const marker = o.entity_id === currentActorId(view) ? '➤' : '';
         const conditions = [o.dead ? 'dead' : null, ...(o.conditions ?? [])].filter(Boolean).join(', ');
-        return `| ${marker} | ${o.name} | ${o.hp}/${o.max_hp} | ${conditions} |`;
+        return `| ${marker} | ${tableCell(o.name)} | ${o.hp}/${o.max_hp} | ${tableCell(conditions)} |`;
     });
     const table = [
         '| | Name | HP | Conditions |',
@@ -113,6 +118,7 @@ export function renderStatus(view) {
  * whole-name match ("Bo" when "Bob" is also fighting), then a
  * case-insensitive prefix match on combatant name (so "goblin" can hit
  * "Goblin Warrior 1" without the caller knowing the synthesized entity id).
+ * When several names match, the dead ones count only if no living one does.
  * @param {Array<{entity_id: string, name: string}>} order
  * @param {string} targetText
  * @returns {{entityId: string}|{error: string}}
@@ -127,9 +133,13 @@ export function resolveTarget(order, targetText) {
     const lower = text.toLowerCase();
     const named = order.filter((o) => typeof o.name === 'string' && o.name.toLowerCase() === lower);
     if (named.length === 1) return { entityId: named[0].entity_id };
-    const matches = order.filter(
+    const livingNamed = named.filter((o) => !o.dead);
+    if (livingNamed.length === 1) return { entityId: livingNamed[0].entity_id };
+    const prefixed = order.filter(
         (o) => typeof o.name === 'string' && o.name.toLowerCase().startsWith(lower),
     );
+    const living = prefixed.filter((o) => !o.dead);
+    const matches = living.length ? living : prefixed;
     if (matches.length === 1) return { entityId: matches[0].entity_id };
     if (matches.length === 0) return { error: `no combatant matching "${text}"` };
     return {
