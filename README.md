@@ -48,7 +48,8 @@ an external sidecar it calls over HTTP.
    | --- | --- | --- |
    | `--host` | `127.0.0.1` | Interface to bind |
    | `--port` | `8020` | Port to bind |
-   | `--data-dir` | (bridge default) | Directory for homebrew/session data |
+   | `--data-dir` | `~/.nat20-bridge` | Directory for homebrew/session data |
+   | `--max-combats` | `16` | How many fights stay live; starting one more ends the least recently used |
 
 3. In SillyTavern, open **Extensions → Nat20 Rules Engine** and confirm the
    **Bridge URL** matches where you started the bridge (default
@@ -85,7 +86,11 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | `/nat20-map` | Draw the battlefield: a token per combatant on the bridge's grid, plus blocked/difficult/cover terrain and wall segments. The current actor is ringed, dead combatants struck through, and a cell holding several combatants shows a count badge. |
 | `/nat20-end` | End the active combat, post the outcome (`ended_reason`, XP, loot if present), and clear the stored combat id. |
 | `/nat20-forge-item name="<name>" base=<slug> [bonus=<n>] [damage=<XdY:type>]` | Forge a magic item via `/v1/forge/item`, e.g. `/nat20-forge-item name="Frost Brand" base=longsword damage=1d6:cold bonus=1`. |
-| `/nat20-homebrew-import <json> [category=<cat>]` | Import homebrew content via `/v1/homebrew/{category}` (default `items`); same endpoint the settings-panel importer uses. |
+| `/nat20-homebrew-import [category=<cat>] <json>` | Import homebrew content via `/v1/homebrew/{category}` (default `items`); same endpoint the settings-panel importer uses. |
+
+A `|` character ends a slash command, so JSON containing one cannot be passed
+to `/nat20-pc-import` or `/nat20-homebrew-import` as it is. Import homebrew like
+that through the settings panel instead.
 
 Every combat-turn command errors with "no active combat" if none is running
 (start one with `/nat20-fight`). Only `/nat20-end` closes a fight: after each
@@ -116,7 +121,10 @@ Settings persist under SillyTavern's `extensionSettings.nat20`:
             "entity_id": "...",
             "build": {},
             "spells_known": [],
-            "hp_current": 0
+            "hp_current": 0,
+            "hp_max": 0,
+            "dice_remaining": 0,
+            "summary": "..."
         }
     }
 }
@@ -172,8 +180,11 @@ loose shape — exact wording/rolls will vary.
 
 ## Development
 
-`grid.js` is pure (no SillyTavern globals, no network), so it is unit-tested
-with Node's built-in runner — no dependencies to install:
+`index.js` wires up the settings panel and registers the commands; `bridge.js`,
+`chat.js`, `roster.js`, `combat.js` and `content.js` hold the rest, and reach
+SillyTavern only inside functions, so Node can import them. `grid.js` and
+`folder.js` are pure and unit-tested, as are the helpers in the other modules.
+Tests use Node's built-in runner — no dependencies to install:
 
 ```bash
 npm test
