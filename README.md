@@ -115,7 +115,11 @@ turn order so you can see what was already spent.
 
 ## Settings
 
-- **Bridge URL** — base URL of the running `nat20-bridge` process.
+- **Bridge URL** — base URL of the running `nat20-bridge` process. Surrounding
+  spaces and trailing slashes are ignored, an empty field means
+  `http://127.0.0.1:8020`, and only `http://` and `https://` addresses are
+  used. For a host other than this machine, the panel says that character data
+  will be sent there.
 - **Homebrew JSON** — pick a category (items, monsters, spells, species,
   classes, subclasses, backgrounds, feats, features), paste the raw entry
   JSON, and click **Import homebrew** to `POST` it to

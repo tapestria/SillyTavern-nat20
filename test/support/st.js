@@ -1,7 +1,12 @@
 // A stand-in for the SillyTavern page: just enough of getContext(), jQuery and
 // fetch to load index.js under Node and drive its slash commands.
 
-export async function loadExtension() {
+/**
+ * @param {object} [overrides]
+ * @param {() => Promise<string>} [overrides.renderTemplate] Loads the panel.
+ * @param {(selector: string) => object} [overrides.$] Stands in for jQuery.
+ */
+export async function loadExtension({ renderTemplate = async () => '', $: query } = {}) {
     const commands = new Map();
     const chat = [];
     const context = {
@@ -10,16 +15,17 @@ export async function loadExtension() {
         chat,
         addOneMessage() {},
         async saveChat() {},
-        renderExtensionTemplateAsync: async () => '',
+        renderExtensionTemplateAsync: renderTemplate,
         SlashCommandParser: { addCommandObject: (command) => commands.set(command.name, command) },
         SlashCommand: { fromProps: (props) => props },
         SlashCommandNamedArgument: { fromProps: (props) => props },
         ARGUMENT_TYPE: { STRING: 'string', NUMBER: 'number' },
     };
-    const element = { append: () => element, val: () => element, on: () => element };
+    const element = {};
+    for (const method of ['append', 'val', 'on', 'text', 'toggleClass']) element[method] = () => element;
     let ready;
     globalThis.SillyTavern = { getContext: () => context };
-    globalThis.$ = () => element;
+    globalThis.$ = query ?? (() => element);
     globalThis.jQuery = (start) => { ready = start(); };
 
     const exports = await import('../../index.js');

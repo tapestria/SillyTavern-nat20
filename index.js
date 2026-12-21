@@ -5,7 +5,8 @@
 // the settings panel and registers the slash commands; the rest is in bridge.js,
 // chat.js, roster.js, combat.js and content.js.
 
-import { bridgeFetch, getCtx, getSettings, requireBridgeVersion, saveSettings } from './bridge.js';
+import { bridgeFetch, getCtx, getSettings, isLoopback, normalizeBridgeUrl, requireBridgeVersion,
+    saveSettings } from './bridge.js';
 import { postToChat } from './chat.js';
 import { registerCombatCommands } from './combat.js';
 import { registerContentCommands } from './content.js';
@@ -56,10 +57,34 @@ async function onHomebrewImportClick() {
     }
 }
 
+// Says, under the URL field, when character data will leave this machine.
+function showRemoteNotice() {
+    let notice = '';
+    try {
+        const url = normalizeBridgeUrl(getSettings().bridgeUrl);
+        if (!isLoopback(url)) notice = `Character data will be sent to ${new URL(url).host}.`;
+    } catch {
+        // Not a usable URL, so nothing will be sent; the status line says why.
+    }
+    $('#nat20_remote_notice').text(notice);
+}
+
 function onBridgeUrlInput() {
     const settings = getSettings();
     settings.bridgeUrl = $('#nat20_bridge_url').val();
     saveSettings();
+    showRemoteNotice();
+}
+
+// On leaving the field rather than on each keystroke, so a half-typed URL is
+// not reported as wrong.
+function onBridgeUrlChange() {
+    try {
+        normalizeBridgeUrl(getSettings().bridgeUrl);
+        setStatus($('#nat20_status'), true, '');
+    } catch (err) {
+        setStatus($('#nat20_status'), false, err.message);
+    }
 }
 
 function registerCommands() {
@@ -77,7 +102,7 @@ function registerCommands() {
     registerCombatCommands(parser);
 }
 
-jQuery(async () => {
+async function loadSettingsPanel() {
     const settingsHtml = await getCtx().renderExtensionTemplateAsync(`third-party/${EXTENSION_ID}`, 'settings');
     $('#extensions_settings2').append(settingsHtml);
 
@@ -85,10 +110,21 @@ jQuery(async () => {
     $('#nat20_bridge_url').val(settings.bridgeUrl);
 
     $('#nat20_bridge_url').on('input', onBridgeUrlInput);
+    $('#nat20_bridge_url').on('change', onBridgeUrlChange);
+    showRemoteNotice();
+    onBridgeUrlChange();
     $('#nat20_test_connection').on('click', onTestConnectionClick);
     $('#nat20_homebrew_import').on('click', onHomebrewImportClick);
+}
 
+jQuery(async () => {
+    // First, so the commands work even if the settings panel cannot load.
     registerCommands();
+    try {
+        await loadSettingsPanel();
+    } catch (err) {
+        console.error('[nat20] could not load the settings panel:', err);
+    }
 });
 
 export { bridgeFetch, getSettings, postToChat };

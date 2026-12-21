@@ -2,7 +2,8 @@
 
 export const MODULE = 'nat20';
 
-const DEFAULTS = { bridgeUrl: 'http://127.0.0.1:8020', roster: {} };
+const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:8020';
+const DEFAULTS = { bridgeUrl: DEFAULT_BRIDGE_URL, roster: {} };
 
 /**
  * @returns {ReturnType<typeof SillyTavern.getContext>}
@@ -25,6 +26,34 @@ export function getSettings() {
 
 export function saveSettings() {
     getCtx().saveSettingsDebounced();
+}
+
+/**
+ * The base URL to put a route after: the typed one without surrounding space
+ * or trailing slashes, or the default when nothing was typed.
+ * @param {string} text
+ * @throws {Error} When it is not an http(s) URL. A relative one would send
+ *   requests, and the roster in them, to the SillyTavern server itself.
+ */
+export function normalizeBridgeUrl(text) {
+    const typed = String(text ?? '').trim();
+    if (!typed) return DEFAULT_BRIDGE_URL;
+    let url;
+    try {
+        url = new URL(typed);
+    } catch {
+        url = null;
+    }
+    if (url?.protocol !== 'http:' && url?.protocol !== 'https:') {
+        throw new Error(`Bridge URL "${typed}" must be an http:// or https:// address, e.g. ${DEFAULT_BRIDGE_URL}`);
+    }
+    return url.href.replace(/\/+$/, '');
+}
+
+/** Whether a normalised URL points at this machine. */
+export function isLoopback(url) {
+    const { hostname } = new URL(url);
+    return hostname === 'localhost' || hostname === '[::1]' || /^127(\.\d+){3}$/.test(hostname);
 }
 
 // A bridge that accepts a connection and never answers must not leave a
@@ -91,7 +120,7 @@ async function networkError(base, path) {
  *   bridge is up but the request died without a readable reply.
  */
 export async function bridgeFetch(path, { method = 'GET', body } = {}) {
-    const base = getSettings().bridgeUrl.replace(/\/$/, '');
+    const base = normalizeBridgeUrl(getSettings().bridgeUrl);
     const url = base + path;
     const init = {
         method,
