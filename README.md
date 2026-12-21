@@ -83,7 +83,7 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | `/nat20-pass [pc=<name>]` | End a turn without acting. An unconscious (or dead) character still gets turns, and this is how to get past them. |
 | `/nat20-next` | Advance the current monster's turn. If the engine can't resolve the action the foe picked (a few stat blocks, listed in nat20's backlog), it says so: retry, or `/nat20-end`. |
 | `/nat20-status` | Render a markdown table of the current round's turn order, HP, and conditions, with `➤` marking the current actor. |
-| `/nat20-map` | Draw the battlefield: a token per combatant on the bridge's grid, plus blocked/difficult/cover terrain and wall segments. The current actor is ringed, dead combatants struck through, and a cell holding several combatants shows a count badge. |
+| `/nat20-map` | Draw the battlefield: a token per combatant on the bridge's grid, plus blocked/difficult/cover terrain and wall segments. The current actor is ringed, dead combatants struck through, and a cell holding several combatants shows a count badge. The map is display-only: it is posted as a hidden message, so the model does not read it. |
 | `/nat20-end` | End the active combat, post the outcome (`ended_reason`, XP, loot if present), and clear the stored combat id. |
 | `/nat20-forge-item name="<name>" base=<slug> [bonus=<n>] [damage=<XdY:type>]` | Forge a magic item via `/v1/forge/item`, e.g. `/nat20-forge-item name="Frost Brand" base=longsword damage=1d6:cold bonus=1`. |
 | `/nat20-homebrew-import [category=<cat>] <json>` | Import homebrew content via `/v1/homebrew/{category}` (default `items`); same endpoint the settings-panel importer uses. |

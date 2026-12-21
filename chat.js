@@ -9,13 +9,17 @@ import { getCtx, MODULE } from './bridge.js';
  * touches SillyTavern chat internals (ctx.chat / addOneMessage / saveChat) —
  * keep it that way so future ST message-shape drift only needs a fix here.
  * @param {string} text
+ * @param {object} [options]
+ * @param {boolean} [options.hidden] Show the message but leave it out of the
+ *   model's prompt. SillyTavern skips `is_system` messages when it builds one,
+ *   and still renders their markdown for any name but its own system user's.
  */
-export async function postToChat(text) {
+export async function postToChat(text, { hidden = false } = {}) {
     const ctx = getCtx();
     const message = {
         name: 'Nat20',
         is_user: false,
-        is_system: false,
+        is_system: hidden,
         send_date: Date.now(),
         mes: text,
         extra: { isSmallSys: false },

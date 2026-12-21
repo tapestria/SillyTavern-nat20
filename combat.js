@@ -464,7 +464,9 @@ export function registerCombatCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             const view = await run(() => combatFetch(''));
             if (!view) return '';
 
-            await postToChat(`🗺️ **Round ${view.round_number}**\n${renderGrid(view)}`);
+            // Display only: thousands of characters of markup would
+            // otherwise be read by the model on every later generation.
+            await postToChat(`🗺️ **Round ${view.round_number}**\n${renderGrid(view)}`, { hidden: true });
             return String(view.round_number);
         });
 
