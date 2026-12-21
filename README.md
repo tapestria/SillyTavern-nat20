@@ -68,7 +68,7 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | `/nat20-roll <dice>` | Roll dice via the bridge, e.g. `/nat20-roll 2d6+3`. |
 | `/nat20-check pc=<name> [dc=<n>] <skill>` | Skill check for a roster PC, e.g. `/nat20-check pc=Elara dc=15 stealth`. Adds the proficiency bonus when the bridge says the build grants the skill (from a background or choices, which `/nat20-pc` does not set: use `/nat20-pc-import` with `background_slug`); an unknown skill is refused with the list of valid ones. |
 | `/nat20-save pc=<name> [dc=<n>] <ability>` | Saving throw for a roster PC, e.g. `/nat20-save pc=Elara dc=15 dex`. Takes a short or full ability name and adds the proficiency bonus when the class grants it. |
-| `/nat20-lookup <name>` | Look up an SRD entry by name across spells/items/monsters/etc, e.g. `/nat20-lookup fireball`. |
+| `/nat20-lookup <name>` | Look up an SRD entry by name across spells/items/monsters/etc, e.g. `/nat20-lookup fireball`. Shows a monster's AC, HP, CR, type and actions, an item's cost, weight, damage and properties, and the description where there is one. A miss lists up to five slugs containing what was typed. |
 | `/nat20-pc name=<n> class=<slug> species=<slug> [subclass=<slug>] level=<n> str= dex= con= int= wis= cha= [spells=<a,b>] [equipment=<a,b>]` | Create or update (case-insensitive, in place) a roster PC. |
 | `/nat20-pc-import <json>` | Import a roster PC from raw `/v1/party/validate`-shaped JSON. A name already on the roster (in any casing) updates that entry: the build is replaced by the imported one, and its id, HP and hit dice are kept. |
 | `/nat20-party` | List roster PCs with class/level/HP/summary. |

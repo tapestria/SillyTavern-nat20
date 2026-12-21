@@ -10,6 +10,87 @@ const CATEGORIES = [
     'subclasses', 'backgrounds', 'feats', 'features',
 ];
 
+const DESCRIPTION_LIMIT = 300;
+
+/**
+ * A description without the Foundry markup the SRD data carries. A token's
+ * `{label}` is kept, as are plain damage and healing dice; what only a
+ * character sheet could work out (`[[lookup …]]`) becomes `…`, so the sentence
+ * shows that something is left out.
+ */
+export function cleanDescription(text) {
+    let out = String(text ?? '')
+        .replace(/\[\[\/damage (\d+(?:d\d+)?) type=(\w+)\]\](?!\{)/g, '$1 $2')
+        .replace(/\[\[\/(?:r|healing) (\d+(?:d\d+)?)(?: type=\w+)?\]\](?!\{)/g, '$1')
+        .replace(/&(?:amp;)?reference\[([^\]\s]+)[^\]]*\](?:\{([^{}]*)\})?/gi, (_m, word, label) => label ?? word)
+        .replace(/@Embed\[[^\]]*\](?:\{[^{}]*\})?/g, '');
+    // Repeated, because a label can hold a token of its own.
+    for (let before = ''; before !== out;) {
+        before = out;
+        out = out.replace(/\[\[(?:(?!\[\[|\]\]).)*\]\](?:\{([^{}]*)\})?/g, (token, label) =>
+            label ?? (token.startsWith('[[lookup ') ? '…' : ''));
+    }
+    return out.replace(/ {2,}/g, ' ').replace(/ +([.,;:])/g, '$1').trim();
+}
+
+const FRACTIONS = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' };
+
+function words(text) {
+    return String(text).replace(/_/g, ' ');
+}
+
+function monsterLines(entry) {
+    const stats = [
+        entry.ac != null && `AC ${entry.ac}`,
+        entry.hp != null && `HP ${entry.hp}`,
+        entry.cr != null && `CR ${FRACTIONS[entry.cr] ?? entry.cr}`,
+        entry.creature_type && words(entry.creature_type),
+    ].filter(Boolean).join(' · ');
+    const actions = (entry.actions ?? []).map((action) => action.name).filter(Boolean).join(', ');
+    return [stats, actions && `Actions: ${actions}`];
+}
+
+function itemLines(entry) {
+    const dice = (part) => `${part.dice} ${part.damage_type}`;
+    let damage = (entry.damage_parts ?? []).map(dice).join(' + ');
+    if (damage && entry.versatile_damage) damage += ` (versatile ${dice(entry.versatile_damage)})`;
+    const properties = (entry.properties ?? []).map(words).join(', ');
+    return [[
+        entry.cost_gp ? `${entry.cost_gp} gp` : '',
+        entry.weight ? `${entry.weight} lb` : '',
+        damage,
+        entry.base_ac ? `AC ${entry.base_ac}` : '',
+        properties,
+        entry.rarity ? words(entry.rarity) : '',
+    ].filter(Boolean).join(' · ')];
+}
+
+/** The chat message for a looked-up entry, from the fields its category has. */
+export function formatEntry(category, entry) {
+    const lines = category === 'monsters' ? monsterLines(entry)
+        : category === 'items' ? itemLines(entry)
+            : [];
+    let description = cleanDescription(entry.description);
+    if (description.length > DESCRIPTION_LIMIT) description = `${description.slice(0, DESCRIPTION_LIMIT)}…`;
+    return [`📖 **${entry.name}** (${category})`, ...lines, description].filter(Boolean).join('\n');
+}
+
+// Up to five slugs containing `slug`, from any category. Only a courtesy on a
+// miss, so a bridge that fails here just yields what was found.
+async function suggestSlugs(slug) {
+    const found = new Set();
+    try {
+        for (const category of CATEGORIES) {
+            const { slugs } = await bridgeFetch(`/v1/srd/${category}?q=${encodeURIComponent(slug)}`);
+            for (const match of slugs ?? []) found.add(match);
+            if (found.size >= 5) break;
+        }
+    } catch {
+        // The miss itself is still worth reporting.
+    }
+    return [...found].slice(0, 5);
+}
+
 /**
  * Looks up an SRD entry by name, guessing its category (spells, items,
  * monsters, ...) by trying each in turn, and posts a trimmed summary.
@@ -31,13 +112,13 @@ async function lookupCommand(query) {
             await postToChat(`⚠️ nat20: ${err.message}`);
             return '';
         }
-        const description = typeof entry.description === 'string' ? entry.description : '';
-        const summary = description.length > 300 ? `${description.slice(0, 300)}…` : description;
-        await postToChat(`📖 **${entry.name}** (${category})${summary ? `\n${summary}` : ''}`);
+        await postToChat(formatEntry(category, entry));
         return entry.name;
     }
 
-    await postToChat(`⚠️ nat20: no SRD entry found for "${query}"`);
+    const near = await suggestSlugs(slug);
+    await postToChat(`⚠️ nat20: no SRD entry found for "${query}"` +
+        (near.length ? ` — did you mean: ${near.join(', ')}?` : ''));
     return '';
 }
 
