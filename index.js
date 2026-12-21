@@ -603,8 +603,25 @@ function commandableRows(view) {
 }
 
 /**
- * Shared submit path for the four in-combat turn commands (attack, cast,
- * use-item, feature): resolves the actor (explicit `pc=`, naming a roster PC
+ * Words for the engine's bare reason codes that leave a player stuck, each
+ * naming the way out. Any other message is returned unchanged.
+ * @param {string} message The bridge's refusal.
+ * @param {{advancingMonster?: boolean}} [options] True for /nat20-next, where
+ *   `not_actor_turn` means the turn belongs to the party.
+ */
+function describeRefusal(message, { advancingMonster = false } = {}) {
+    if (message === 'actor_incapacitated') {
+        return 'this character cannot act — end the turn with /nat20-pass';
+    }
+    if (message === 'not_actor_turn' && advancingMonster) {
+        return 'it is a party member\'s turn — act for them, or end the turn with /nat20-pass';
+    }
+    return message;
+}
+
+/**
+ * Shared submit path for the five in-combat turn commands (attack, cast,
+ * use-item, feature, pass): resolves the actor (explicit `pc=`, naming a roster PC
  * or a summon it owns, or failing that the current actor if it's one of
  * those), resolves an optional target reference against the live combat
  * view, and posts `/v1/combat/{id}/intent`.
@@ -661,7 +678,7 @@ async function submitIntent(intentType, idField, slugValue, named, targetText, e
     try {
         result = await combatFetch('/intent', { method: 'POST', body });
     } catch (err) {
-        await postToChat(`⚠️ nat20: ${err.message}`);
+        await postToChat(`⚠️ nat20: ${describeRefusal(err.message)}`);
         // A 422 the engine raised mid-resolution may already have spent the
         // actor's Action or left it partway through a move: show where the
         // turn stands now rather than leave the user to guess.
@@ -1098,6 +1115,13 @@ function registerCommands() {
             return submitIntent('use_feature', 'feature_id', slug, named, target, extra);
         });
 
+    cmd('nat20-pass',
+        'End a party member\'s turn without acting, e.g. when unconscious: /nat20-pass pc=<name>',
+        [
+            SlashCommandNamedArgument.fromProps({ name: 'pc', typeList: ARGUMENT_TYPE.STRING }),
+        ],
+        async (named) => submitIntent('pass', null, '', named, ''));
+
     cmd('nat20-next', 'Advance the current monster\'s turn', [],
         async () => {
             if (!activeCombatId) {
@@ -1113,7 +1137,8 @@ function registerCommands() {
                 const hint = err.status === 500
                     ? ' — the engine couldn\'t run this foe\'s action: retry /nat20-next, or /nat20-end to close the fight'
                     : '';
-                await postToChat(`⚠️ nat20: ${err.message}${hint}`);
+                const message = describeRefusal(err.message, { advancingMonster: true });
+                await postToChat(`⚠️ nat20: ${message}${hint}`);
                 return '';
             }
             await postCombatResult(result);
