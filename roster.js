@@ -47,7 +47,7 @@ function capitalize(text) {
  * @returns {object|null}
  */
 export function findRosterEntry(roster, pcName) {
-    if (roster[pcName]) return roster[pcName];
+    if (Object.hasOwn(roster, pcName) && roster[pcName]) return roster[pcName];
     const lower = pcName.toLowerCase();
     for (const key of Object.keys(roster)) {
         const entry = roster[key];
@@ -55,6 +55,60 @@ export function findRosterEntry(roster, pcName) {
         if (entry && typeof entry.name === 'string' && entry.name.toLowerCase() === lower) return entry;
     }
     return null;
+}
+
+/**
+ * Whether an id the bridge returned cannot be this character's: it is empty
+ * after `char:` (a name with no ASCII letters or digits), or another roster
+ * entry already has it (names differing only in case or punctuation).
+ * @param {Record<string, object>} roster
+ * @param {string} entityId
+ * @param {string} [ownKey] The roster key of the character being stored.
+ */
+export function idNeedsReplacing(roster, entityId, ownKey) {
+    if (!entityId || entityId === 'char:') return true;
+    return Object.keys(roster).some((key) => key !== ownKey && roster[key]?.entity_id === entityId);
+}
+
+/** A `char:pc-<random>` id no roster entry has. */
+export function mintEntityId(roster) {
+    let entityId;
+    do {
+        entityId = `char:pc-${Math.random().toString(36).slice(2, 8)}`;
+    } while (idNeedsReplacing(roster, entityId));
+    return entityId;
+}
+
+/**
+ * The names of the entries that share an `entity_id` with another of them, one
+ * group per shared id. In a fight they would be one combatant with one HP pool.
+ * @param {Array<{name: string, entity_id: string}>} entries
+ * @returns {string[][]}
+ */
+export function sharedIdGroups(entries) {
+    const byId = new Map();
+    for (const entry of entries) {
+        if (!byId.has(entry.entity_id)) byId.set(entry.entity_id, []);
+        byId.get(entry.entity_id).push(entry.name);
+    }
+    return [...byId.values()].filter((names) => names.length > 1);
+}
+
+/**
+ * Validates a character, giving it an id of its own when the bridge's answer
+ * is one it cannot keep.
+ * @param {object} requestBody The /v1/party/validate body.
+ * @param {string} storeKey The roster key the character is stored under.
+ * @returns {Promise<{result: object, sent: object}>} The bridge's answer and
+ *   the body that produced it (carrying the minted id, if one was needed).
+ */
+async function validateWithOwnId(requestBody, storeKey) {
+    const validate = (body) => bridgeFetch('/v1/party/validate', { method: 'POST', body });
+    const result = await validate(requestBody);
+    const roster = getSettings().roster ?? {};
+    if (!idNeedsReplacing(roster, result.member.entity_id, storeKey)) return { result, sent: requestBody };
+    const sent = { ...requestBody, entity_id: mintEntityId(roster) };
+    return { result: await validate(sent), sent };
 }
 
 /**
@@ -147,6 +201,14 @@ export function abilityScoresFromNamed(named, existing = {}) {
     };
 }
 
+/** The roster entry an upsert of `name` updates, and the key it is stored under. */
+function findSlot(name) {
+    const roster = getSettings().roster ?? {};
+    const existing = findRosterEntry(roster, name);
+    const storeKey = existing ? Object.keys(roster).find((k) => roster[k] === existing) : undefined;
+    return { existing, storeKey };
+}
+
 /**
  * Shared /v1/party/validate → roster-store path used by /nat20-pc and
  * /nat20-pc-import. On success, stores the validate request body plus the
@@ -165,8 +227,10 @@ export function abilityScoresFromNamed(named, existing = {}) {
  *   (the `run()` funnel has already posted the bridge's error to chat).
  */
 async function validateAndStore(requestBody, { storeKey, existingEntry } = {}) {
-    const result = await run(() => bridgeFetch('/v1/party/validate', { method: 'POST', body: requestBody }));
-    if (!result) return null;
+    const key = storeKey ?? requestBody.name;
+    const validated = await run(() => validateWithOwnId(requestBody, key));
+    if (!validated) return null;
+    const { result, sent } = validated;
 
     const settings = getSettings();
     const level = Number(requestBody.build?.level) || 1;
@@ -178,14 +242,14 @@ async function validateAndStore(requestBody, { storeKey, existingEntry } = {}) {
             : (result.member.hp_current ?? hpMax);
 
     const entry = {
-        ...requestBody,
+        ...sent,
         entity_id: result.member.entity_id,
         hp_max: hpMax,
         hp_current: hpCurrent,
         dice_remaining: existingEntry?.dice_remaining ?? level,
         summary: result.summary,
     };
-    settings.roster[storeKey ?? requestBody.name] = entry;
+    settings.roster[key] = entry;
     saveSettings();
     await postToChat(`✅ ${result.summary}`);
     return entry;
@@ -250,9 +314,7 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             // (any casing) updates that same roster slot instead of creating
             // a second one (findRosterEntry is what every other command uses
             // to look PCs up, so staying consistent with it here matters).
-            const roster = getSettings().roster ?? {};
-            const existing = findRosterEntry(roster, String(named.name));
-            const storeKey = existing ? Object.keys(roster).find((k) => roster[k] === existing) : undefined;
+            const { existing, storeKey } = findSlot(String(named.name));
             const existingBuild = existing?.build ?? {};
 
             if (!existing && (!named.class || !named.species || !named.level)) {
@@ -311,7 +373,16 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
                 return '';
             }
 
-            const entry = await validateAndStore(requestBody);
+            // As /nat20-pc: a name already on the roster, in any casing,
+            // updates that entry, which keeps its name, id, HP and hit dice.
+            const { existing, storeKey } = findSlot(String(requestBody.name));
+            if (existing) {
+                requestBody.name = existing.name;
+                requestBody.entity_id ??= existing.entity_id;
+                requestBody.spells_known ??= existing.spells_known;
+            }
+
+            const entry = await validateAndStore(requestBody, { storeKey, existingEntry: existing });
             return entry?.entity_id ?? '';
         });
 
@@ -375,6 +446,7 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             entry.build.equipment = Array.isArray(entry.build.equipment) ? entry.build.equipment : [];
             entry.build.equipment.push(normalizeSlug(slug));
 
+            const key = Object.keys(roster).find((k) => roster[k] === entry);
             const requestBody = {
                 name: entry.name,
                 entity_id: entry.entity_id,
@@ -389,11 +461,12 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             // already carrying the pushed slug) is serialized before any later
             // mutation could touch it. Correct today, but fragile — if bridgeFetch
             // ever stringifies lazily (e.g. after an await), this needs revisiting.
-            const result = await run(() => bridgeFetch('/v1/party/validate', { method: 'POST', body: requestBody }));
-            if (!result) {
+            const validated = await run(() => validateWithOwnId(requestBody, key));
+            if (!validated) {
                 entry.build.equipment.pop(); // validate rejected it — roll back the append
                 return '';
             }
+            const { result } = validated;
 
             entry.entity_id = result.member.entity_id;
             entry.hp_max = result.member.hp_max;

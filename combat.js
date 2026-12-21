@@ -4,7 +4,7 @@
 import { bridgeFetch, getSettings, normalizeSlug, requireBridgeVersion } from './bridge.js';
 import { postToChat, run } from './chat.js';
 import { renderGrid } from './grid.js';
-import { findRosterEntry, parseCommaList } from './roster.js';
+import { findRosterEntry, parseCommaList, sharedIdGroups } from './roster.js';
 
 // The bridge combat_id of the in-progress fight, if any — module-level
 // because it outlives any single slash-command invocation (turn commands
@@ -287,7 +287,7 @@ export function registerCombatCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
                         await postToChat(`⚠️ nat20: no roster PC named "${name}"`);
                         return '';
                     }
-                    entries.push(entry);
+                    if (!entries.includes(entry)) entries.push(entry);
                 }
             } else {
                 entries = Object.values(roster);
@@ -295,6 +295,14 @@ export function registerCombatCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
 
             if (!entries.length) {
                 await postToChat('⚠️ nat20: No party — create one with /nat20-pc first');
+                return '';
+            }
+
+            const clashes = sharedIdGroups(entries);
+            if (clashes.length) {
+                const names = clashes.map((group) => group.join(' and ')).join('; ');
+                await postToChat(`⚠️ nat20: ${names} share one entity_id, so the fight would merge them — ` +
+                    're-save one with /nat20-pc name=<name>, or remove it with /nat20-pc-remove');
                 return '';
             }
 

@@ -70,7 +70,7 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | `/nat20-save pc=<name> [dc=<n>] <ability>` | Saving throw for a roster PC, e.g. `/nat20-save pc=Elara dc=15 dex`. |
 | `/nat20-lookup <name>` | Look up an SRD entry by name across spells/items/monsters/etc, e.g. `/nat20-lookup fireball`. |
 | `/nat20-pc name=<n> class=<slug> species=<slug> [subclass=<slug>] level=<n> str= dex= con= int= wis= cha= [spells=<a,b>] [equipment=<a,b>]` | Create or update (case-insensitive, in place) a roster PC. |
-| `/nat20-pc-import <json>` | Import a roster PC from raw `/v1/party/validate`-shaped JSON. |
+| `/nat20-pc-import <json>` | Import a roster PC from raw `/v1/party/validate`-shaped JSON. A name already on the roster (in any casing) updates that entry: the build is replaced by the imported one, and its id, HP and hit dice are kept. |
 | `/nat20-party` | List roster PCs with class/level/HP/summary. |
 | `/nat20-pc-remove <name>` | Remove a PC from the roster. |
 | `/nat20-equip <name> <item-slug>` | Add an item to a PC's equipment and re-validate, e.g. `/nat20-equip Elara hb-frost-brand`. |
@@ -87,6 +87,13 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | `/nat20-end` | End the active combat, post the outcome (`ended_reason`, XP, loot if present), and clear the stored combat id. |
 | `/nat20-forge-item name="<name>" base=<slug> [bonus=<n>] [damage=<XdY:type>]` | Forge a magic item via `/v1/forge/item`, e.g. `/nat20-forge-item name="Frost Brand" base=longsword damage=1d6:cold bonus=1`. |
 | `/nat20-homebrew-import [category=<cat>] <json>` | Import homebrew content via `/v1/homebrew/{category}` (default `items`); same endpoint the settings-panel importer uses. |
+
+Every roster character has its own `entity_id`. The bridge makes one from the
+ASCII letters and digits of the name; when that leaves nothing, or another
+character already has it, the extension stores a `char:pc-<random>` id instead.
+`/nat20-fight` refuses to start if two of the chosen characters still share one
+(a roster saved by an earlier version): re-run `/nat20-pc name=<name>` for one
+of them to give it a new id.
 
 A `|` character ends a slash command, so JSON containing one cannot be passed
 to `/nat20-pc-import` or `/nat20-homebrew-import` as it is. Import homebrew like
