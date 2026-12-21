@@ -1,10 +1,10 @@
 // The fight in progress: its state, target resolution, the status table and the
 // commands that start, play and end it.
 
-import { bridgeFetch, getSettings, normalizeSlug, requireBridgeVersion } from './bridge.js';
+import { bridgeFetch, getSettings, normalizeSlug, requireBridgeVersion, saveSettings } from './bridge.js';
 import { postToChat, run } from './chat.js';
 import { renderGrid } from './grid.js';
-import { findRosterEntry, parseCommaList, sharedIdGroups } from './roster.js';
+import { findRosterEntry, parseCommaList, sharedIdGroups, writeBackHp } from './roster.js';
 
 // The bridge combat_id of the in-progress fight, if any — module-level
 // because it outlives any single slash-command invocation (turn commands
@@ -39,6 +39,27 @@ export function projectPartyMember(entry) {
 function clearActiveCombat() {
     activeCombatId = null;
     activePartyIds = new Set();
+}
+
+/**
+ * Carries the party's HP from an /end reply to the roster.
+ * @returns {string} A line saying what it is now, or '' if the reply has none.
+ */
+function keepHp(ended) {
+    const written = writeBackHp(getSettings().roster ?? {}, ended.outcome?.residual_hp);
+    if (!written.length) return '';
+    saveSettings();
+    return `\nHP after the fight: ${written.map((e) => `${e.name} ${e.hp_current}/${e.hp_max}`).join(', ')}`;
+}
+
+// The party's HP in the fight in progress, by entity_id; empty if there is
+// none or the bridge cannot say.
+async function liveHp() {
+    if (!activeCombatId) return new Map();
+    const view = await bridgeFetch(`/v1/combat/${activeCombatId}`).catch(() => null);
+    return new Map((view?.order ?? [])
+        .filter((o) => activePartyIds.has(o.entity_id))
+        .map((o) => [o.entity_id, o.hp]));
 }
 
 /**
@@ -316,8 +337,15 @@ export function registerCombatCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
                 return '';
             }
 
+            // The fight this one replaces is ended only after the new one
+            // starts, so its damage is read now and taken along.
+            const hurt = await liveHp();
             const body = {
-                party: entries.map(projectPartyMember),
+                party: entries.map((entry) => {
+                    const member = projectPartyMember(entry);
+                    if (hurt.has(entry.entity_id)) member.hp_current = hurt.get(entry.entity_id);
+                    return member;
+                }),
                 monsters,
                 seed: Math.floor(Math.random() * 2 ** 31),
             };
@@ -336,7 +364,8 @@ export function registerCombatCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
                 const previous = await bridgeFetch(`/v1/combat/${activeCombatId}/end`, { method: 'POST', body: {} })
                     .catch(() => null); // best-effort: a 404 means it's already gone
                 if (previous) {
-                    await postToChat(`🏁 Previous combat ended — ${previous.outcome?.ended_reason ?? 'unknown'}`);
+                    await postToChat(`🏁 Previous combat ended — ${previous.outcome?.ended_reason ?? 'unknown'}` +
+                        keepHp(previous));
                 }
             }
             activeCombatId = result.combat_id;
@@ -493,6 +522,7 @@ export function registerCombatCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
                 });
                 msg += ` — Loot: ${items.join(', ')}`;
             }
+            msg += keepHp(result);
             if (result.narration) msg += `\n${result.narration}`;
             await postToChat(msg);
             return outcome.ended_reason ?? '';

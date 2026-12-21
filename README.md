@@ -104,6 +104,12 @@ fight's requests). A failed request is followed by one health check, to tell a
 bridge that is not running from one that is running but hit a server error
 (its terminal has the details).
 
+Hit points carry out of a fight. When one is closed, by `/nat20-end` or by
+starting another, each character's HP on the roster becomes what they ended it
+with, and the next fight and `/nat20-rest` start from there. A character at 0
+HP stays on the roster and begins the next fight unconscious. A fight the
+bridge has already forgotten (restarted or expired) leaves the roster as it was.
+
 Every combat-turn command errors with "no active combat" if none is running
 (start one with `/nat20-fight`). Only `/nat20-end` closes a fight: after each
 turn the extension reads the combat view and, once every foe (or every party

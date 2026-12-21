@@ -40,6 +40,36 @@ const ABILITIES = {
 };
 
 /**
+ * Sets `hp_current` on the roster entries a fight ended with.
+ * @param {Record<string, object>} roster
+ * @param {Record<string, number>} [residualHp] The end reply's
+ *   `outcome.residual_hp`: entity_id to remaining HP, party members only.
+ * @returns {Array<{name: string, hp_current: number, hp_max: number}>} The
+ *   entries written.
+ */
+export function writeBackHp(roster, residualHp = {}) {
+    const written = [];
+    for (const entry of Object.values(roster)) {
+        if (!Object.hasOwn(residualHp, entry.entity_id)) continue;
+        entry.hp_current = Math.max(0, Math.min(residualHp[entry.entity_id], entry.hp_max));
+        written.push(entry);
+    }
+    return written;
+}
+
+/**
+ * A character's one-line summary. The bridge words it at validation, so the HP
+ * in it is swapped for the roster's current figures.
+ */
+export function partyLine(entry) {
+    if (!entry.summary) {
+        const classLevel = entry.build ? `${entry.build.class_slug} ${entry.build.level}` : '';
+        return `**${entry.name}** (${classLevel}) — HP ${entry.hp_current}/${entry.hp_max}`;
+    }
+    return entry.summary.replace(/HP \d+\/\d+(?=, AC )/, `HP ${entry.hp_current}/${entry.hp_max}`);
+}
+
+/**
  * Why /nat20-check or /nat20-save cannot roll what was typed, or null. The
  * bridge rolls any name it is given (an unknown skill as Strength, an unknown
  * ability as a flat d20), so it has to be refused here.
@@ -310,7 +340,7 @@ async function validateAndStore(requestBody, { storeKey, existingEntry } = {}) {
     };
     settings.roster[key] = entry;
     saveSettings();
-    await postToChat(`✅ ${result.summary}`);
+    await postToChat(`✅ ${partyLine(entry)}`);
     return entry;
 }
 
@@ -454,15 +484,7 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
                 return '';
             }
 
-            const lines = names.map((key) => {
-                const entry = roster[key];
-                if (entry.summary) {
-                    return `- ${entry.summary}`;
-                }
-                const classLevel = entry.build ? `${entry.build.class_slug} ${entry.build.level}` : '';
-                const hp = `HP ${entry.hp_current}/${entry.hp_max}`;
-                return `- **${entry.name}** (${classLevel}) — ${hp}`;
-            });
+            const lines = names.map((key) => `- ${partyLine(roster[key])}`);
             await postToChat(`🎭 **Party**\n${lines.join('\n')}`);
             return String(names.length);
         });
