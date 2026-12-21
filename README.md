@@ -99,6 +99,11 @@ A `|` character ends a slash command, so JSON containing one cannot be passed
 to `/nat20-pc-import` or `/nat20-homebrew-import` as it is. Import homebrew like
 that through the settings panel instead.
 
+A request the bridge does not answer is given up after 10 seconds (60 for a
+fight's requests). A failed request is followed by one health check, to tell a
+bridge that is not running from one that is running but hit a server error
+(its terminal has the details).
+
 Every combat-turn command errors with "no active combat" if none is running
 (start one with `/nat20-fight`). Only `/nat20-end` closes a fight: after each
 turn the extension reads the combat view and, once every foe (or every party

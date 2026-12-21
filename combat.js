@@ -420,9 +420,9 @@ export function registerCombatCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             try {
                 result = await combatFetch('/advance-monster', { method: 'POST', body: {} });
             } catch (err) {
-                // A 500 here is a foe action the engine can't resolve yet; the
+                // A server error here is a foe action the engine can't resolve yet; the
                 // foe may pick another on a retry, or keep failing.
-                const hint = err.status === 500
+                const hint = err.status === 500 || err.serverFault
                     ? ' — the engine couldn\'t run this foe\'s action: retry /nat20-next, or /nat20-end to close the fight'
                     : '';
                 const message = describeRefusal(err.message, { advancingMonster: true });

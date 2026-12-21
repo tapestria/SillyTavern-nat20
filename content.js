@@ -25,8 +25,10 @@ async function lookupCommand(query) {
         let entry;
         try {
             entry = await bridgeFetch(`/v1/srd/${category}/${slug}`);
-        } catch {
-            continue; // not in this category (404) or bridge hiccup — keep guessing
+        } catch (err) {
+            if (err.status === 404) continue; // not in this category
+            await postToChat(`⚠️ nat20: ${err.message}`);
+            return '';
         }
         const description = typeof entry.description === 'string' ? entry.description : '';
         const summary = description.length > 300 ? `${description.slice(0, 300)}…` : description;

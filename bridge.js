@@ -27,31 +27,92 @@ export function saveSettings() {
     getCtx().saveSettingsDebounced();
 }
 
+// A bridge that accepts a connection and never answers must not leave a
+// command pending. A combat route gets longer: the engine may be working.
+const TIMEOUT_MS = 10_000;
+const COMBAT_TIMEOUT_MS = 60_000;
+
+/**
+ * One request and its JSON body, abandoned after `timeoutMs`.
+ * @returns {Promise<{resp: Response, data: unknown}>} `data` is null when the
+ *   body is not JSON.
+ * @throws The fetch's own error on a network failure; an error with
+ *   `timedOut` set when the time ran out.
+ */
+async function send(url, init, timeoutMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const resp = await fetch(url, { ...init, signal: controller.signal });
+        const data = await resp.json().catch((err) => {
+            if (err instanceof SyntaxError) return null;
+            throw err;
+        });
+        return { resp, data };
+    } catch (err) {
+        if (!controller.signal.aborted) throw err;
+        throw Object.assign(new Error(`nat20-bridge did not answer within ${timeoutMs / 1000} s (${url})`),
+            { timedOut: true });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/** Whether `GET /v1/health` at this address answers at all. */
+async function answersHealth(base) {
+    try {
+        const { resp } = await send(`${base}/v1/health`, { method: 'GET' }, TIMEOUT_MS);
+        return resp.ok;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * What a request that failed below HTTP means. The bridge's 500 replies carry
+ * no CORS header, so a browser reports them as a network failure too; a health
+ * probe tells that apart from a bridge that is not there.
+ */
+async function networkError(base, path) {
+    if (path !== '/v1/health' && await answersHealth(base)) {
+        return Object.assign(new Error('the bridge is running but this request failed ' +
+            '(a server error; see the bridge\'s terminal)'), { serverFault: true });
+    }
+    return new Error(`nat20-bridge unreachable at ${base + path} — is \`nat20-bridge\` running?`);
+}
+
 /**
  * Calls the nat20-bridge REST API.
  * @param {string} path Path under /v1, e.g. "/v1/health".
  * @param {{method?: string, body?: object}} [options]
- * @returns {Promise<object>} Parsed JSON body on 2xx.
- * @throws {Error} With the bridge's `detail` message (or a network-error
- *   message) on failure.
+ * @returns {Promise<object>} Parsed JSON object of a 2xx reply.
+ * @throws {Error} With the bridge's `detail` message and the HTTP `status`, or
+ *   a message saying how the request failed. `serverFault` is set when the
+ *   bridge is up but the request died without a readable reply.
  */
 export async function bridgeFetch(path, { method = 'GET', body } = {}) {
-    const url = getSettings().bridgeUrl.replace(/\/$/, '') + path;
-    let resp;
+    const base = getSettings().bridgeUrl.replace(/\/$/, '');
+    const url = base + path;
+    const init = {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+    };
+    let reply;
     try {
-        resp = await fetch(url, {
-            method,
-            headers: body ? { 'Content-Type': 'application/json' } : undefined,
-            body: body ? JSON.stringify(body) : undefined,
-        });
-    } catch {
-        throw new Error(`nat20-bridge unreachable at ${url} — is \`nat20-bridge\` running?`);
+        reply = await send(url, init, path.startsWith('/v1/combat') ? COMBAT_TIMEOUT_MS : TIMEOUT_MS);
+    } catch (err) {
+        if (err.timedOut) throw err;
+        throw await networkError(base, path);
     }
-    const data = await resp.json().catch(() => ({}));
+    const { resp, data } = reply;
     if (!resp.ok) {
-        const err = new Error(formatDetail(data.detail) ?? `bridge error ${resp.status}`);
+        const err = new Error(formatDetail(data?.detail) ?? `bridge error ${resp.status}`);
         err.status = resp.status;
         throw err;
+    }
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error(`unexpected reply from ${url} — is this URL really nat20-bridge?`);
     }
     return data;
 }
