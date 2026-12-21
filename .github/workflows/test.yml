@@ -1,0 +1,43 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      # Nothing is installed: the extension and its tests have no dependencies.
+      - name: Run the tests
+        run: npm test
+
+      - name: Check the syntax of every script
+        run: git ls-files -z '*.js' | xargs -0 -n1 node --check
+
+      - name: Check the manifest
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            for (const key of ["js", "css"]) {
+              if (!manifest[key] || !fs.statSync(manifest[key], { throwIfNoEntry: false })?.isFile()) {
+                console.error(`manifest.json: "${key}" does not name a file that exists`);
+                process.exit(1);
+              }
+            }
+          '
