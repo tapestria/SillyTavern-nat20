@@ -91,6 +91,10 @@ const COMMANDS = {
         args: [],
         help: 'Show the current combat round, turn order, HP, and conditions',
     },
+    'nat20-unequip': {
+        args: [],
+        help: 'Remove equipment from a roster PC and re-validate: /nat20-unequip Elara hb-frost-brand',
+    },
     'nat20-use-item': {
         args: ['pc:string'],
         help: 'Use an item in combat: /nat20-use-item pc=<name> <item-slug> <target>',

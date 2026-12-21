@@ -386,6 +386,55 @@ async function getHitDieSize(classSlug) {
     return size;
 }
 
+/**
+ * The character and item that `/nat20-equip` or `/nat20-unequip` names, or
+ * null after saying what is missing.
+ */
+async function equipmentTarget(command, args) {
+    const [pcName, item] = String(args).trim().split(/\s+/).filter(Boolean);
+    const slug = normalizeSlug(item ?? '');
+    if (!pcName || !slug) {
+        await postToChat(`⚠️ nat20: /${command} needs a PC name and an item slug, ` +
+            `e.g. /${command} Elara hb-frost-brand`);
+        return null;
+    }
+
+    const roster = getSettings().roster ?? {};
+    const entry = findRosterEntry(roster, pcName);
+    if (!entry) {
+        await postToChat(`⚠️ nat20: no roster PC named "${pcName}" — add one with /nat20-pc`);
+        return null;
+    }
+
+    const key = Object.keys(roster).find((k) => roster[k] === entry);
+    const equipment = Array.isArray(entry.build?.equipment) ? entry.build.equipment : [];
+    return { entry, key, slug, equipment };
+}
+
+/**
+ * Re-validates a character with `equipment` and stores what the bridge makes of
+ * it. A refusal leaves the entry as it was.
+ * @returns {Promise<string>} The character's entity_id, or '' on a refusal.
+ */
+async function setEquipment(entry, key, equipment) {
+    const build = { ...entry.build, equipment };
+    const validated = await run(() => validateWithOwnId({ ...validateBody(entry), build }, key));
+    if (!validated) return '';
+    const { member, summary } = validated.result;
+
+    Object.assign(entry, derivedFrom(member), {
+        build,
+        entity_id: member.entity_id,
+        hp_max: member.hp_max,
+        hp_current: member.hp_current ?? member.hp_max,
+        dice_remaining: hitDiceAfter(entry, member.character_level),
+        summary,
+    });
+    saveSettings();
+    await postToChat(`✅ ${partyLine(entry)}`);
+    return entry.entity_id ?? '';
+}
+
 export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMENT_TYPE }) {
     cmd('nat20-check',
         'Skill check for a roster PC: /nat20-check pc=Elara dc=15 stealth',
@@ -538,49 +587,43 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
         'Add equipment to a roster PC and re-validate: /nat20-equip Elara hb-frost-brand',
         [],
         async (_named, args) => {
-            const [pcName, slug] = String(args).trim().split(/\s+/).filter(Boolean);
-            if (!pcName || !slug) {
-                await postToChat('⚠️ nat20: /nat20-equip needs a PC name and an item slug, ' +
-                    'e.g. /nat20-equip Elara hb-frost-brand');
+            const target = await equipmentTarget('nat20-equip', args);
+            if (!target) return '';
+            const { entry, key, slug, equipment } = target;
+
+            // Validation keeps a slug it does not know, so ask for the item
+            // first. This route knows homebrew (hb-) items too.
+            const item = await run(async () => {
+                try {
+                    return await bridgeFetch(`/v1/srd/items/${encodeURIComponent(slug)}`);
+                } catch (err) {
+                    if (err.status === 404) err.message = `there is no item "${slug}" — nothing was added`;
+                    throw err;
+                }
+            });
+            if (!item) return '';
+
+            if (equipment.some((carried) => normalizeSlug(carried) === slug)) {
+                await postToChat(`nat20: ${entry.name} already has ${slug}`);
+                return entry.entity_id ?? '';
+            }
+            return setEquipment(entry, key, [...equipment, slug]);
+        });
+
+    cmd('nat20-unequip',
+        'Remove equipment from a roster PC and re-validate: /nat20-unequip Elara hb-frost-brand',
+        [],
+        async (_named, args) => {
+            const target = await equipmentTarget('nat20-unequip', args);
+            if (!target) return '';
+            const { entry, key, slug, equipment } = target;
+
+            const index = equipment.findIndex((carried) => normalizeSlug(carried) === slug);
+            if (index < 0) {
+                await postToChat(`⚠️ nat20: ${entry.name} has no ${slug}`);
                 return '';
             }
-
-            const roster = getSettings().roster ?? {};
-            const entry = findRosterEntry(roster, pcName);
-            if (!entry) {
-                await postToChat(`⚠️ nat20: no roster PC named "${pcName}" — add one with /nat20-pc`);
-                return '';
-            }
-
-            entry.build = entry.build ?? {};
-            entry.build.equipment = Array.isArray(entry.build.equipment) ? entry.build.equipment : [];
-            entry.build.equipment.push(normalizeSlug(slug));
-
-            const key = Object.keys(roster).find((k) => roster[k] === entry);
-            const requestBody = validateBody(entry);
-
-            // Mutate-then-validate, with a rollback on rejection below: relies on
-            // bridgeFetch's JSON.stringify(body) happening synchronously before
-            // its `await fetch(...)`, so `requestBody` (built from `entry.build`,
-            // already carrying the pushed slug) is serialized before any later
-            // mutation could touch it. Correct today, but fragile — if bridgeFetch
-            // ever stringifies lazily (e.g. after an await), this needs revisiting.
-            const validated = await run(() => validateWithOwnId(requestBody, key));
-            if (!validated) {
-                entry.build.equipment.pop(); // validate rejected it — roll back the append
-                return '';
-            }
-            const { result } = validated;
-
-            entry.entity_id = result.member.entity_id;
-            entry.hp_max = result.member.hp_max;
-            entry.hp_current = result.member.hp_current ?? result.member.hp_max;
-            entry.summary = result.summary;
-            entry.dice_remaining = hitDiceAfter(entry, result.member.character_level);
-            Object.assign(entry, derivedFrom(result.member));
-            saveSettings();
-            await postToChat(`✅ ${result.summary}`);
-            return entry.entity_id ?? '';
+            return setEquipment(entry, key, equipment.toSpliced(index, 1));
         });
 
     cmd('nat20-rest',
