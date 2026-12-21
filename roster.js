@@ -34,6 +34,57 @@ export function normalizeSkillKey(text) {
     return String(text).trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/[^a-z0-9_]/g, '');
 }
 
+const ABILITIES = {
+    str: 'strength', dex: 'dexterity', con: 'constitution',
+    int: 'intelligence', wis: 'wisdom', cha: 'charisma',
+};
+
+/**
+ * Why /nat20-check or /nat20-save cannot roll what was typed, or null. The
+ * bridge rolls any name it is given (an unknown skill as Strength, an unknown
+ * ability as a flat d20), so it has to be refused here.
+ * @param {'skill'|'saving_throw'} kind
+ * @param {string} arg
+ */
+export function checkArgError(kind, arg) {
+    const key = normalizeSkillKey(arg);
+    if (kind === 'skill') {
+        if (Object.hasOwn(SKILL_ABILITY, key)) return null;
+        return `unknown skill "${arg}" — use one of: ${Object.keys(SKILL_ABILITY).join(', ')}`;
+    }
+    if (Object.hasOwn(ABILITIES, key) || Object.values(ABILITIES).includes(key)) return null;
+    const names = Object.entries(ABILITIES).map(([short, full]) => `${short} (${full})`);
+    return `unknown ability "${arg}" — use one of: ${names.join(', ')}`;
+}
+
+/** The proficiency lists of a validated `member`, in the form /v1/check matches. */
+export function proficienciesOf(member) {
+    return {
+        skill_proficiencies: (member.skill_proficiencies ?? []).map(normalizeSkillKey),
+        save_proficiencies: (member.save_proficiencies ?? []).map(normalizeSkillKey),
+    };
+}
+
+/** The /v1/party/validate body for a character already on the roster. */
+function validateBody(entry) {
+    return {
+        name: entry.name,
+        entity_id: entry.entity_id,
+        build: entry.build,
+        spells_known: entry.spells_known,
+        hp_current: entry.hp_current,
+    };
+}
+
+// An entry saved by an earlier version has no proficiency lists; ask the
+// bridge for them once and keep them.
+async function ensureProficiencies(entry) {
+    if (entry.skill_proficiencies && entry.save_proficiencies) return;
+    const result = await bridgeFetch('/v1/party/validate', { method: 'POST', body: validateBody(entry) });
+    Object.assign(entry, proficienciesOf(result.member));
+    saveSettings();
+}
+
 function capitalize(text) {
     const s = String(text).replace(/_/g, ' ');
     return s.charAt(0).toUpperCase() + s.slice(1);
@@ -132,19 +183,21 @@ async function checkCommand(kind, named, arg) {
         return '';
     }
 
+    const argError = checkArgError(kind, arg);
+    if (argError) {
+        await postToChat(`⚠️ nat20: ${argError}`);
+        return '';
+    }
+
     const build = entry.build ?? {};
     const abilityScores = build.ability_scores ?? {};
     const level = Number(build.level) || 1;
     const proficiencyBonus = 2 + Math.floor((level - 1) / 4);
-    const proficientSkills = entry.proficient_skills ?? [];
-    const proficientSaves = entry.proficient_saves ?? [];
 
     const body = {
         kind,
         ability_scores: abilityScores,
         proficiency_bonus: proficiencyBonus,
-        proficient_skills: proficientSkills,
-        proficient_saves: proficientSaves,
     };
 
     let label;
@@ -162,7 +215,12 @@ async function checkCommand(kind, named, arg) {
         body.dc = Number(named.dc);
     }
 
-    const result = await run(() => bridgeFetch('/v1/check', { method: 'POST', body }));
+    const result = await run(async () => {
+        await ensureProficiencies(entry);
+        body.proficient_skills = entry.skill_proficiencies;
+        body.proficient_saves = entry.save_proficiencies;
+        return bridgeFetch('/v1/check', { method: 'POST', body });
+    });
     if (!result) return '';
 
     let msg = `📋 ${entry.name} ${label}`;
@@ -247,6 +305,7 @@ async function validateAndStore(requestBody, { storeKey, existingEntry } = {}) {
         hp_max: hpMax,
         hp_current: hpCurrent,
         dice_remaining: existingEntry?.dice_remaining ?? level,
+        ...proficienciesOf(result.member),
         summary: result.summary,
     };
     settings.roster[key] = entry;
@@ -447,13 +506,7 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             entry.build.equipment.push(normalizeSlug(slug));
 
             const key = Object.keys(roster).find((k) => roster[k] === entry);
-            const requestBody = {
-                name: entry.name,
-                entity_id: entry.entity_id,
-                build: entry.build,
-                spells_known: entry.spells_known,
-                hp_current: entry.hp_current,
-            };
+            const requestBody = validateBody(entry);
 
             // Mutate-then-validate, with a rollback on rejection below: relies on
             // bridgeFetch's JSON.stringify(body) happening synchronously before
@@ -472,6 +525,7 @@ export function registerRosterCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             entry.hp_max = result.member.hp_max;
             entry.hp_current = result.member.hp_current ?? result.member.hp_max;
             entry.summary = result.summary;
+            Object.assign(entry, proficienciesOf(result.member));
             saveSettings();
             await postToChat(`✅ ${result.summary}`);
             return entry.entity_id ?? '';

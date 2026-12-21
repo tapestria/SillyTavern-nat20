@@ -66,8 +66,8 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | Command | Description |
 | --- | --- |
 | `/nat20-roll <dice>` | Roll dice via the bridge, e.g. `/nat20-roll 2d6+3`. |
-| `/nat20-check pc=<name> [dc=<n>] <skill>` | Skill check for a roster PC, e.g. `/nat20-check pc=Elara dc=15 stealth`. |
-| `/nat20-save pc=<name> [dc=<n>] <ability>` | Saving throw for a roster PC, e.g. `/nat20-save pc=Elara dc=15 dex`. |
+| `/nat20-check pc=<name> [dc=<n>] <skill>` | Skill check for a roster PC, e.g. `/nat20-check pc=Elara dc=15 stealth`. Adds the proficiency bonus when the bridge says the build grants the skill (from a background or choices, which `/nat20-pc` does not set: use `/nat20-pc-import` with `background_slug`); an unknown skill is refused with the list of valid ones. |
+| `/nat20-save pc=<name> [dc=<n>] <ability>` | Saving throw for a roster PC, e.g. `/nat20-save pc=Elara dc=15 dex`. Takes a short or full ability name and adds the proficiency bonus when the class grants it. |
 | `/nat20-lookup <name>` | Look up an SRD entry by name across spells/items/monsters/etc, e.g. `/nat20-lookup fireball`. |
 | `/nat20-pc name=<n> class=<slug> species=<slug> [subclass=<slug>] level=<n> str= dex= con= int= wis= cha= [spells=<a,b>] [equipment=<a,b>]` | Create or update (case-insensitive, in place) a roster PC. |
 | `/nat20-pc-import <json>` | Import a roster PC from raw `/v1/party/validate`-shaped JSON. A name already on the roster (in any casing) updates that entry: the build is replaced by the imported one, and its id, HP and hit dice are kept. |
@@ -136,6 +136,8 @@ Settings persist under SillyTavern's `extensionSettings.nat20`:
             "hp_current": 0,
             "hp_max": 0,
             "dice_remaining": 0,
+            "skill_proficiencies": [],
+            "save_proficiencies": [],
             "summary": "..."
         }
     }
@@ -177,10 +179,8 @@ loose shape — exact wording/rolls will vary.
 
 ## Known limitations
 
-- **Skill/save proficiency for roster PCs isn't applied yet.** The
-  extension doesn't send a PC's proficiencies to `/v1/check`, so ability
-  checks and saving throws resolve as if the character were non-proficient,
-  even for skills/saves their class or background grants proficiency in.
+- **Expertise is not applied** to `/nat20-check`: the bridge's check takes
+  proficiencies only, so an expert skill adds the proficiency bonus once.
 - Engine gaps (stat blocks it can't run yet, features that raise) are tracked
   in [nat20](https://github.com/tapestria/nat20)'s backlog.
 - **Monster movement ignores occupancy, so `/nat20-map` can stack tokens.**
