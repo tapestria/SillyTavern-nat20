@@ -41,7 +41,7 @@ const COMMANDS = {
     },
     'nat20-homebrew-import': {
         args: ['category:string'],
-        help: 'Import homebrew content: /nat20-homebrew-import {"name":"Frost Brand",...} category=items (default: items)',
+        help: 'Import homebrew content: /nat20-homebrew-import category=items {"name":"Frost Brand",...} (default: items)',
     },
     'nat20-lookup': {
         args: [],

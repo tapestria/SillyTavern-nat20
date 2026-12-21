@@ -3,8 +3,9 @@
 import { bridgeFetch, normalizeSlug } from './bridge.js';
 import { postToChat, run } from './chat.js';
 
-// SRD categories tried in order when guessing what a /nat20-lookup query is.
-const LOOKUP_CATEGORIES = [
+// The content categories the bridge knows, in the order /nat20-lookup tries
+// them when guessing what a query is.
+const CATEGORIES = [
     'spells', 'items', 'monsters', 'species', 'classes',
     'subclasses', 'backgrounds', 'feats', 'features',
 ];
@@ -21,10 +22,10 @@ async function lookupCommand(query) {
         return '';
     }
 
-    for (const category of LOOKUP_CATEGORIES) {
+    for (const category of CATEGORIES) {
         let entry;
         try {
-            entry = await bridgeFetch(`/v1/srd/${category}/${slug}`);
+            entry = await bridgeFetch(`/v1/srd/${category}/${encodeURIComponent(slug)}`);
         } catch (err) {
             if (err.status === 404) continue; // not in this category
             await postToChat(`⚠️ nat20: ${err.message}`);
@@ -55,7 +56,7 @@ export function registerContentCommands({ cmd, SlashCommandNamedArgument, ARGUME
         async (_named, query) => lookupCommand(String(query)));
 
     cmd('nat20-homebrew-import',
-        'Import homebrew content: /nat20-homebrew-import {"name":"Frost Brand",...} category=items (default: items)',
+        'Import homebrew content: /nat20-homebrew-import category=items {"name":"Frost Brand",...} (default: items)',
         [
             SlashCommandNamedArgument.fromProps({ name: 'category', typeList: ARGUMENT_TYPE.STRING }),
         ],
@@ -65,11 +66,16 @@ export function registerContentCommands({ cmd, SlashCommandNamedArgument, ARGUME
                 payload = JSON.parse(String(raw));
             } catch {
                 await postToChat('⚠️ nat20: /nat20-homebrew-import needs valid JSON, e.g. ' +
-                    '/nat20-homebrew-import {"name":"Frost Brand"} category=items');
+                    '/nat20-homebrew-import category=items {"name":"Frost Brand"}');
                 return '';
             }
             const category = named?.category ? String(named.category).trim() : 'items';
-            const result = await run(() => bridgeFetch(`/v1/homebrew/${category}`, { method: 'POST', body: payload }));
+            if (!CATEGORIES.includes(category)) {
+                await postToChat(`⚠️ nat20: unknown category "${category}" — use one of: ${CATEGORIES.join(', ')}`);
+                return '';
+            }
+            const result = await run(() => bridgeFetch(`/v1/homebrew/${encodeURIComponent(category)}`,
+                { method: 'POST', body: payload }));
             if (!result) return '';
             await postToChat(`✅ Imported as "${result.slug}".`);
             return result.slug ?? '';

@@ -50,7 +50,7 @@ async function onHomebrewImportClick() {
         // category is one of items/monsters/spells/species/classes/
         // subclasses/backgrounds/feats/features. Success returns the entry's
         // slug; failure carries the server's `detail` message.
-        const result = await bridgeFetch(`/v1/homebrew/${category}`, { method: 'POST', body: payload });
+        const result = await bridgeFetch(`/v1/homebrew/${encodeURIComponent(category)}`, { method: 'POST', body: payload });
         setStatus($status, true, `Imported as "${result.slug}".`);
     } catch (err) {
         setStatus($status, false, err.message);

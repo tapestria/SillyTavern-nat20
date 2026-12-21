@@ -320,7 +320,7 @@ const hitDieCache = new Map();
 
 async function getHitDieSize(classSlug) {
     if (hitDieCache.has(classSlug)) return hitDieCache.get(classSlug);
-    const entry = await bridgeFetch(`/v1/srd/classes/${classSlug}`);
+    const entry = await bridgeFetch(`/v1/srd/classes/${encodeURIComponent(classSlug)}`);
     const match = /^d(\d+)$/.exec(String(entry.hit_die ?? '').trim());
     const size = match ? Number(match[1]) : 8;
     hitDieCache.set(classSlug, size);
