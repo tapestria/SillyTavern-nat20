@@ -269,6 +269,10 @@ async function checkCommand(kind, named, arg) {
 
     if (named.dc !== undefined && named.dc !== null && named.dc !== '') {
         body.dc = Number(named.dc);
+        if (!Number.isInteger(body.dc)) {
+            await postToChat(`⚠️ nat20: dc= needs a whole number, got "${named.dc}"`);
+            return '';
+        }
     }
 
     const result = await run(async () => {

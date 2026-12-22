@@ -81,3 +81,14 @@ test('normalises skill and save names', () => {
     assert.equal(checkArgError('skill', 'Animal Handling'), null);
     assert.equal(checkArgError('saving_throw', 'WIS'), null);
 });
+
+test('refuses a dc= that is not a whole number', async () => {
+    const requests = fakeBridge(() => [200, { roll_total: 12 }]);
+    st.context.extensionSettings.nat20 = { roster: { Brom: { name: 'Brom', build: {} } } };
+
+    for (const [command, arg] of [['nat20-check', 'stealth'], ['nat20-save', 'dex']]) {
+        const { posted } = await st.call(command, { pc: 'Brom', dc: 'hard' }, arg);
+        assert.match(posted[0], /dc= needs a whole number, got "hard"/);
+    }
+    assert.equal(requests.length, 0);
+});
