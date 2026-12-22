@@ -3,7 +3,7 @@
 export const MODULE = 'nat20';
 
 const DEFAULT_BRIDGE_URL = 'http://127.0.0.1:8020';
-const DEFAULTS = { bridgeUrl: DEFAULT_BRIDGE_URL, roster: {} };
+const DEFAULTS = { bridgeUrl: DEFAULT_BRIDGE_URL };
 
 /**
  * @returns {ReturnType<typeof SillyTavern.getContext>}
@@ -20,8 +20,27 @@ export function getCtx() {
  */
 export function getSettings() {
     const { extensionSettings } = getCtx();
-    extensionSettings[MODULE] = { ...DEFAULTS, ...(extensionSettings[MODULE] ?? {}) };
-    return extensionSettings[MODULE];
+    const settings = { ...DEFAULTS, ...(extensionSettings[MODULE] ?? {}) };
+    settings.roster = usableRoster(settings.roster);
+    extensionSettings[MODULE] = settings;
+    return settings;
+}
+
+function isPlainObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * The saved roster, or an empty one if what was saved is not a roster: a
+ * hand-edited or damaged settings file must not stop every command. An entry
+ * that is not an object holds no character, so it is dropped.
+ */
+function usableRoster(saved) {
+    if (!isPlainObject(saved)) return {};
+    for (const [key, entry] of Object.entries(saved)) {
+        if (!isPlainObject(entry)) delete saved[key];
+    }
+    return saved;
 }
 
 export function saveSettings() {
