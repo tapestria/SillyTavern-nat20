@@ -44,3 +44,14 @@ test('a class slug from imported JSON stays one path segment', async () => {
 
     assert.equal(requests[0].path, '/v1/srd/classes/a%2Fb%3Fc');
 });
+
+test('/nat20-roll without dice says what it needs', async () => {
+    const st = await loadExtension();
+    const requests = fakeBridge(() => [200, { total: 0 }]);
+
+    const { result, posted } = await st.call('nat20-roll', {}, ' ');
+
+    assert.match(posted[0], /\/nat20-roll needs dice/);
+    assert.equal(result, '');
+    assert.equal(requests.length, 0);
+});

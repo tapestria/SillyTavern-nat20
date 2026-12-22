@@ -125,6 +125,10 @@ async function lookupCommand(query) {
 export function registerContentCommands({ cmd, SlashCommandNamedArgument, ARGUMENT_TYPE }) {
     cmd('nat20-roll', 'Roll dice, e.g. /nat20-roll 2d6+3', [],
         async (_named, dice) => {
+            if (!String(dice ?? '').trim()) {
+                await postToChat('⚠️ nat20: /nat20-roll needs dice, e.g. /nat20-roll 2d6+3');
+                return '';
+            }
             const r = await run(() => bridgeFetch('/v1/roll',
                 { method: 'POST', body: { dice: String(dice) } }));
             if (r) await postToChat(`🎲 ${dice} → **${r.total}**`);
