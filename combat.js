@@ -216,6 +216,29 @@ export function describeRefusal(message, { advancingMonster = false } = {}) {
     return message;
 }
 
+// Where the slug in an intent field is looked up. A feature is not here: the
+// engine says itself when a character does not have one, at no cost.
+const SLUG_SOURCES = {
+    weapon_id: { category: 'items', noun: 'weapon' },
+    spell_id: { category: 'spells', noun: 'spell' },
+    item_id: { category: 'items', noun: 'item' },
+};
+
+/**
+ * Throws if the bridge has no such weapon, spell or item. The engine takes an
+ * unknown one as an action that does nothing, so a typo would cost the turn.
+ */
+async function requireKnownSlug(idField, slug) {
+    const source = SLUG_SOURCES[idField];
+    if (!source) return;
+    try {
+        await bridgeFetch(`/v1/srd/${source.category}/${encodeURIComponent(slug)}`);
+    } catch (err) {
+        if (err.status === 404) err.message = `there is no ${source.noun} "${slug}" — the turn was not used`;
+        throw err;
+    }
+}
+
 /**
  * Shared submit path for the five in-combat turn commands (attack, cast,
  * use-item, feature, pass): resolves the actor (explicit `pc=`, naming a roster PC
@@ -269,6 +292,14 @@ async function submitIntent(intentType, idField, slugValue, named, targetText, e
             return '';
         }
         body.target_id = resolved.entityId;
+    }
+
+    if (body[idField]) {
+        const known = await run(async () => {
+            await requireKnownSlug(idField, body[idField]);
+            return true;
+        });
+        if (!known) return '';
     }
 
     let result;
@@ -386,6 +417,11 @@ export function registerCombatCommands({ cmd, SlashCommandNamedArgument, ARGUMEN
             const target = String(args ?? '').trim();
             if (!target) {
                 await postToChat('⚠️ nat20: /nat20-attack needs a target, e.g. /nat20-attack weapon=longsword goblin');
+                return '';
+            }
+            if (!named?.weapon && !named?.action) {
+                await postToChat('⚠️ nat20: /nat20-attack needs weapon=<slug>, or action=<id> for a summon, ' +
+                    'e.g. /nat20-attack weapon=longsword goblin');
                 return '';
             }
             const extra = named?.action ? { stat_block_action_id: normalizeSlug(named.action) } : {};
