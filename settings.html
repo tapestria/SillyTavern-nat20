@@ -5,34 +5,36 @@
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
-            <label for="nat20_bridge_url">Bridge URL</label>
-            <div class="flex-container">
-                <input id="nat20_bridge_url" type="text" class="text_pole flex1" placeholder="http://127.0.0.1:8020" />
-                <input id="nat20_test_connection" class="menu_button" type="submit" value="Test connection" />
-            </div>
-            <small id="nat20_remote_notice"></small>
-            <span id="nat20_status" class="nat20-status"></span>
+            <div class="nat20-settings-body">
+                <label for="nat20_bridge_url">Bridge URL</label>
+                <div class="flex-container">
+                    <input id="nat20_bridge_url" type="text" class="text_pole flex1" placeholder="http://127.0.0.1:8020" />
+                    <input id="nat20_test_connection" class="menu_button" type="submit" value="Test connection" />
+                </div>
+                <small id="nat20_remote_notice"></small>
+                <span id="nat20_status" class="nat20-status"></span>
 
-            <hr />
+                <hr />
 
-            <label for="nat20_homebrew_json">Homebrew JSON</label>
-            <div class="flex-container">
-                <select id="nat20_homebrew_category" class="text_pole flex1">
-                    <option value="items" selected>Items</option>
-                    <option value="monsters">Monsters</option>
-                    <option value="spells">Spells</option>
-                    <option value="species">Species</option>
-                    <option value="classes">Classes</option>
-                    <option value="subclasses">Subclasses</option>
-                    <option value="backgrounds">Backgrounds</option>
-                    <option value="feats">Feats</option>
-                    <option value="features">Features</option>
-                </select>
-            </div>
-            <textarea id="nat20_homebrew_json" class="text_pole textarea_compact" rows="6"
-                placeholder="Paste homebrew item/spell/monster JSON here"></textarea>
-            <div class="flex-container">
-                <input id="nat20_homebrew_import" class="menu_button" type="submit" value="Import homebrew" />
+                <label for="nat20_homebrew_json">Homebrew JSON</label>
+                <div class="flex-container">
+                    <select id="nat20_homebrew_category" class="text_pole flex1">
+                        <option value="items" selected>Items</option>
+                        <option value="monsters">Monsters</option>
+                        <option value="spells">Spells</option>
+                        <option value="species">Species</option>
+                        <option value="classes">Classes</option>
+                        <option value="subclasses">Subclasses</option>
+                        <option value="backgrounds">Backgrounds</option>
+                        <option value="feats">Feats</option>
+                        <option value="features">Features</option>
+                    </select>
+                </div>
+                <textarea id="nat20_homebrew_json" class="text_pole textarea_compact" rows="6"
+                    placeholder="Paste homebrew item/spell/monster JSON here"></textarea>
+                <div class="flex-container">
+                    <input id="nat20_homebrew_import" class="menu_button" type="submit" value="Import homebrew" />
+                </div>
             </div>
         </div>
     </div>
