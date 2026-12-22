@@ -73,7 +73,7 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | `/nat20-pc-import <json>` | Import a roster PC from raw `/v1/party/validate`-shaped JSON. A name already on the roster (in any casing) updates that entry: the build is replaced by the imported one, and its id, HP and hit dice are kept. |
 | `/nat20-party` | List roster PCs with class/level/HP/summary. |
 | `/nat20-pc-remove <name>` | Remove a PC from the roster. |
-| `/nat20-equip <name> <item-slug>` | Add an item to a PC's equipment and re-validate, e.g. `/nat20-equip Elara hb-frost-brand`. An item the bridge does not have (SRD or homebrew) is refused, and one the PC already has is not added again. |
+| `/nat20-equip <name> <item-slug>` | Add an item to a PC's equipment and re-validate, e.g. `/nat20-equip Elara hb-frost-brand`. The last word is the item, so the name may contain spaces. An item the bridge does not have (SRD or homebrew) is refused, and one the PC already has is not added again. |
 | `/nat20-unequip <name> <item-slug>` | Remove one item from a PC's equipment and re-validate. |
 | `/nat20-rest pc=<name> dice=<n> short` / `/nat20-rest pc=<name> long` | Short or long rest for a roster PC. Reports the HP actually regained. |
 | `/nat20-fight [party=<name,name,...>] <monster-slug>...` | Start a combat against the given monster slugs (each instantiated separately, so repeat a slug for multiple copies). `party=` defaults to the whole roster; errors if the roster is empty. Stores the returned `combat_id` for subsequent turn commands. |
@@ -81,7 +81,7 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | `/nat20-cast [pc=<name>] [slot=<level>] <spell-slug> [<target>]` | Submit a cast-spell intent; `slot=` upcasts; target is optional for self-targeted spells. |
 | `/nat20-use-item [pc=<name>] <item-slug> [<target>]` | Submit a use-item intent. |
 | `/nat20-feature [pc=<name>] [activity=<id>] <feature-slug> [<target>]` | Submit a use-feature intent (class features); `activity=` picks one option of a multi-option feature such as Channel Divinity. |
-| `/nat20-pass [pc=<name>]` | End a turn without acting. An unconscious (or dead) character still gets turns, and this is how to get past them. |
+| `/nat20-pass [pc=<name>]` | End the turn of a party member or a summon. A turn stays open while its actor still has something left to do (a level 5 fighter after one attack, for example, or a summon), and an unconscious (or dead) character still gets turns; this ends either. |
 | `/nat20-next` | Advance the current monster's turn. If the engine can't resolve the action the foe picked (a few stat blocks, listed in nat20's backlog), it says so: retry, or `/nat20-end`. |
 | `/nat20-status` | Render a markdown table of the current round's turn order, HP, and conditions, with `➤` marking the current actor. |
 | `/nat20-map` | Draw the battlefield: a token per combatant on the bridge's grid, plus blocked/difficult/cover terrain and wall segments. The current actor is ringed, dead combatants struck through, and a cell holding several combatants shows a count badge. The map is display-only: it is posted as a hidden message, so the model does not read it. |
@@ -110,6 +110,16 @@ starting another, each character's HP on the roster becomes what they ended it
 with, and the next fight and `/nat20-rest` start from there. A character at 0
 HP stays on the roster and begins the next fight unconscious. A fight the
 bridge has already forgotten (restarted or expired) leaves the roster as it was.
+
+The fight in progress is known only to the browser tab that started it, whatever
+chat is open there. Reloading the page, or opening SillyTavern in another tab,
+loses track of it: the turn commands answer "no active combat" and its damage
+does not reach the roster, so run `/nat20-end` before you reload. The roster is
+part of SillyTavern's settings, which the last tab to save overwrites; change it
+in one tab at a time.
+
+`/nat20-attack`, `/nat20-cast` and `/nat20-use-item` refuse a weapon, spell or
+item the bridge does not have, and the turn is not used.
 
 Every combat-turn command errors with "no active combat" if none is running
 (start one with `/nat20-fight`). Only `/nat20-end` closes a fight: after each
