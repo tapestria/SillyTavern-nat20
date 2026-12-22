@@ -391,7 +391,8 @@ async function getHitDieSize(classSlug) {
  * null after saying what is missing.
  */
 async function equipmentTarget(command, args) {
-    const [pcName, item] = String(args).trim().split(/\s+/).filter(Boolean);
+    // The item is the last word, since a name can have spaces and a slug cannot.
+    const [, pcName, item] = /^(.*\S)\s+(\S+)$/.exec(String(args).trim()) ?? [];
     const slug = normalizeSlug(item ?? '');
     if (!pcName || !slug) {
         await postToChat(`⚠️ nat20: /${command} needs a PC name and an item slug, ` +

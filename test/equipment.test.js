@@ -71,3 +71,14 @@ for (const [command, args] of [['nat20-equip', 'Brom longsword'], ['nat20-unequi
         assert.deepEqual(carried(), ['shield']);
     });
 }
+
+test('takes a character name with a space in it', async () => {
+    const sir = { name: 'Sir Brom', entity_id: 'char:sir-brom', build: { equipment: [] }, hp_current: 5, hp_max: 12 };
+    roster()['Sir Brom'] = sir;
+
+    await st.call('nat20-equip', {}, 'Sir Brom longsword');
+    assert.deepEqual(sir.build.equipment, ['longsword']);
+
+    await st.call('nat20-unequip', {}, 'sir brom  longsword');
+    assert.deepEqual(sir.build.equipment, []);
+});
