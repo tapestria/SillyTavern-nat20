@@ -4,6 +4,14 @@
 [![Engine: nat20](https://img.shields.io/badge/engine-nat20-green.svg)](https://github.com/tapestria/nat20)
 [![By: tapestria.quest](https://img.shields.io/badge/by-tapestria.quest-8a2be2.svg)](https://tapestria.quest)
 
+> **Deprecated since 29 December 2026.** Version 0.3.0 is the last planned release, and there will be no
+> new features. For fifth edition rules in SillyTavern, use
+> **[SillyTavern-Glitnir](https://github.com/tapestria/SillyTavern-Glitnir)**: there is nothing to run beside
+> SillyTavern, the model calls the tools by itself, and your characters and campaigns are saved.
+>
+> This extension keeps working. Stay with it if you play offline or without an account, use Text Completion
+> or a model without function calling, or need homebrew spells and classes.
+
 **Real 5e SRD dice and rules in your SillyTavern chats.** The model narrates; the
 rules engine decides attacks, damage, checks, saves and spells.
 
@@ -48,7 +56,8 @@ an external sidecar it calls over HTTP.
    | --- | --- | --- |
    | `--host` | `127.0.0.1` | Interface to bind |
    | `--port` | `8020` | Port to bind |
-   | `--data-dir` | (bridge default) | Directory for homebrew/session data |
+   | `--data-dir` | `~/.nat20-bridge` | Directory for homebrew/session data |
+   | `--max-combats` | `16` | How many fights stay live; starting one more ends the least recently used |
 
 3. In SillyTavern, open **Extensions → Nat20 Rules Engine** and confirm the
    **Bridge URL** matches where you started the bridge (default
@@ -65,26 +74,60 @@ before any positional/unnamed arguments on the line, so always put `weapon=`,
 | Command | Description |
 | --- | --- |
 | `/nat20-roll <dice>` | Roll dice via the bridge, e.g. `/nat20-roll 2d6+3`. |
-| `/nat20-check pc=<name> [dc=<n>] <skill>` | Skill check for a roster PC, e.g. `/nat20-check pc=Elara dc=15 stealth`. |
-| `/nat20-save pc=<name> [dc=<n>] <ability>` | Saving throw for a roster PC, e.g. `/nat20-save pc=Elara dc=15 dex`. |
-| `/nat20-lookup <name>` | Look up an SRD entry by name across spells/items/monsters/etc, e.g. `/nat20-lookup fireball`. |
+| `/nat20-check pc=<name> [dc=<n>] <skill>` | Skill check for a roster PC, e.g. `/nat20-check pc=Elara dc=15 stealth`. Adds the proficiency bonus when the bridge says the build grants the skill (from a background or choices, which `/nat20-pc` does not set: use `/nat20-pc-import` with `background_slug`); an unknown skill is refused with the list of valid ones. |
+| `/nat20-save pc=<name> [dc=<n>] <ability>` | Saving throw for a roster PC, e.g. `/nat20-save pc=Elara dc=15 dex`. Takes a short or full ability name and adds the proficiency bonus when the class grants it. |
+| `/nat20-lookup <name>` | Look up an SRD entry by name across spells/items/monsters/etc, e.g. `/nat20-lookup fireball`. Shows a monster's AC, HP, CR, type and actions, an item's cost, weight, damage and properties, and the description where there is one. A miss lists up to five slugs containing what was typed. |
 | `/nat20-pc name=<n> class=<slug> species=<slug> [subclass=<slug>] level=<n> str= dex= con= int= wis= cha= [spells=<a,b>] [equipment=<a,b>]` | Create or update (case-insensitive, in place) a roster PC. |
-| `/nat20-pc-import <json>` | Import a roster PC from raw `/v1/party/validate`-shaped JSON. |
+| `/nat20-pc-import <json>` | Import a roster PC from raw `/v1/party/validate`-shaped JSON. A name already on the roster (in any casing) updates that entry: the build is replaced by the imported one, and its id, HP and hit dice are kept. |
 | `/nat20-party` | List roster PCs with class/level/HP/summary. |
 | `/nat20-pc-remove <name>` | Remove a PC from the roster. |
-| `/nat20-equip <name> <item-slug>` | Add an item to a PC's equipment and re-validate, e.g. `/nat20-equip Elara hb-frost-brand`. |
-| `/nat20-rest pc=<name> dice=<n> short` / `/nat20-rest pc=<name> long` | Short or long rest for a roster PC. |
+| `/nat20-equip <name> <item-slug>` | Add an item to a PC's equipment and re-validate, e.g. `/nat20-equip Elara hb-frost-brand`. The last word is the item, so the name may contain spaces. An item the bridge does not have (SRD or homebrew) is refused, and one the PC already has is not added again. |
+| `/nat20-unequip <name> <item-slug>` | Remove one item from a PC's equipment and re-validate. |
+| `/nat20-rest pc=<name> dice=<n> short` / `/nat20-rest pc=<name> long` | Short or long rest for a roster PC. Reports the HP actually regained. |
 | `/nat20-fight [party=<name,name,...>] <monster-slug>...` | Start a combat against the given monster slugs (each instantiated separately, so repeat a slug for multiple copies). `party=` defaults to the whole roster; errors if the roster is empty. Stores the returned `combat_id` for subsequent turn commands. |
-| `/nat20-attack weapon=<slug> [pc=<name>] <target>` / `/nat20-attack action=<id> [pc=<summon>] <target>` | Submit an attack intent. `pc=` picks the actor explicitly: a party PC in the fight, or a creature one of them summoned (Summon Dragon's Draconic Spirit); otherwise the current actor, if it's one of those. A summon attacks with an action from its stat block (`action=rend`). `<target>` matches an `entity_id` exactly, then a whole combatant name, then a name prefix (names case-insensitive) (errors on no match or ambiguous matches). |
+| `/nat20-attack weapon=<slug> [pc=<name>] <target>` / `/nat20-attack action=<id> [pc=<summon>] <target>` | Submit an attack intent. `pc=` picks the actor explicitly: a party PC in the fight, or a creature one of them summoned (Summon Dragon's Draconic Spirit); otherwise the current actor, if it's one of those. A summon attacks with an action from its stat block (`action=rend`). `<target>` matches an `entity_id` exactly, then a whole combatant name, then a name prefix (names case-insensitive); when several match, dead combatants are skipped unless only the dead match (errors on no match or ambiguous matches). |
 | `/nat20-cast [pc=<name>] [slot=<level>] <spell-slug> [<target>]` | Submit a cast-spell intent; `slot=` upcasts; target is optional for self-targeted spells. |
 | `/nat20-use-item [pc=<name>] <item-slug> [<target>]` | Submit a use-item intent. |
 | `/nat20-feature [pc=<name>] [activity=<id>] <feature-slug> [<target>]` | Submit a use-feature intent (class features); `activity=` picks one option of a multi-option feature such as Channel Divinity. |
+| `/nat20-pass [pc=<name>]` | End the turn of a party member or a summon. A turn stays open while its actor still has something left to do (a level 5 fighter after one attack, for example, or a summon), and an unconscious (or dead) character still gets turns; this ends either. |
 | `/nat20-next` | Advance the current monster's turn. If the engine can't resolve the action the foe picked (a few stat blocks, listed in nat20's backlog), it says so: retry, or `/nat20-end`. |
 | `/nat20-status` | Render a markdown table of the current round's turn order, HP, and conditions, with `➤` marking the current actor. |
-| `/nat20-map` | Draw the battlefield: a token per combatant on the bridge's grid, plus blocked/difficult/cover terrain and wall segments. The current actor is ringed, dead combatants struck through, and a cell holding several combatants shows a count badge. |
+| `/nat20-map` | Draw the battlefield: a token per combatant on the bridge's grid, plus blocked/difficult/cover terrain and wall segments. The current actor is ringed, dead combatants struck through, and a cell holding several combatants shows a count badge. The map is display-only: it is posted as a hidden message, so the model does not read it. |
 | `/nat20-end` | End the active combat, post the outcome (`ended_reason`, XP, loot if present), and clear the stored combat id. |
 | `/nat20-forge-item name="<name>" base=<slug> [bonus=<n>] [damage=<XdY:type>]` | Forge a magic item via `/v1/forge/item`, e.g. `/nat20-forge-item name="Frost Brand" base=longsword damage=1d6:cold bonus=1`. |
-| `/nat20-homebrew-import <json> [category=<cat>]` | Import homebrew content via `/v1/homebrew/{category}` (default `items`); same endpoint the settings-panel importer uses. |
+| `/nat20-homebrew-import [category=<cat>] <json>` | Import homebrew content via `/v1/homebrew/{category}` (default `items`); same endpoint the settings-panel importer uses. |
+
+Every roster character has its own `entity_id`. The bridge makes one from the
+ASCII letters and digits of the name; when that leaves nothing, or another
+character already has it, the extension stores a `char:pc-<random>` id instead.
+`/nat20-fight` refuses to start if two of the chosen characters still share one
+(a roster saved by an earlier version): re-run `/nat20-pc name=<name>` for one
+of them to give it a new id.
+
+A `|` character ends a slash command, so JSON containing one cannot be passed
+to `/nat20-pc-import` or `/nat20-homebrew-import` as it is. Import homebrew like
+that through the settings panel instead.
+
+A request the bridge does not answer is given up after 10 seconds (60 for a
+fight's requests). A failed request is followed by one health check, to tell a
+bridge that is not running from one that is running but hit a server error
+(its terminal has the details).
+
+Hit points carry out of a fight. When one is closed, by `/nat20-end` or by
+starting another, each character's HP on the roster becomes what they ended it
+with, and the next fight and `/nat20-rest` start from there. A character at 0
+HP stays on the roster and begins the next fight unconscious. A fight the
+bridge has already forgotten (restarted or expired) leaves the roster as it was.
+
+The fight in progress is known only to the browser tab that started it, whatever
+chat is open there. Reloading the page, or opening SillyTavern in another tab,
+loses track of it: the turn commands answer "no active combat" and its damage
+does not reach the roster, so run `/nat20-end` before you reload. The roster is
+part of SillyTavern's settings, which the last tab to save overwrites; change it
+in one tab at a time.
+
+`/nat20-attack`, `/nat20-cast` and `/nat20-use-item` refuse a weapon, spell or
+item the bridge does not have, and the turn is not used.
 
 Every combat-turn command errors with "no active combat" if none is running
 (start one with `/nat20-fight`). Only `/nat20-end` closes a fight: after each
@@ -97,7 +140,11 @@ turn order so you can see what was already spent.
 
 ## Settings
 
-- **Bridge URL** — base URL of the running `nat20-bridge` process.
+- **Bridge URL** — base URL of the running `nat20-bridge` process. Surrounding
+  spaces and trailing slashes are ignored, an empty field means
+  `http://127.0.0.1:8020`, and only `http://` and `https://` addresses are
+  used. For a host other than this machine, the panel says that character data
+  will be sent there.
 - **Homebrew JSON** — pick a category (items, monsters, spells, species,
   classes, subclasses, backgrounds, feats, features), paste the raw entry
   JSON, and click **Import homebrew** to `POST` it to
@@ -115,7 +162,14 @@ Settings persist under SillyTavern's `extensionSettings.nat20`:
             "entity_id": "...",
             "build": {},
             "spells_known": [],
-            "hp_current": 0
+            "hp_current": 0,
+            "hp_max": 0,
+            "dice_remaining": 0,
+            "character_level": 0,
+            "class_slug": "...",
+            "skill_proficiencies": [],
+            "save_proficiencies": [],
+            "summary": "..."
         }
     }
 }
@@ -156,10 +210,11 @@ loose shape — exact wording/rolls will vary.
 
 ## Known limitations
 
-- **Skill/save proficiency for roster PCs isn't applied yet.** The
-  extension doesn't send a PC's proficiencies to `/v1/check`, so ability
-  checks and saving throws resolve as if the character were non-proficient,
-  even for skills/saves their class or background grants proficiency in.
+- **A multiclass character's rest rolls one hit die size**, that of the class
+  the bridge names as its class, for every die: the bridge's rest takes a single
+  size.
+- **Expertise is not applied** to `/nat20-check`: the bridge's check takes
+  proficiencies only, so an expert skill adds the proficiency bonus once.
 - Engine gaps (stat blocks it can't run yet, features that raise) are tracked
   in [nat20](https://github.com/tapestria/nat20)'s backlog.
 - **Monster movement ignores occupancy, so `/nat20-map` can stack tokens.**
@@ -171,8 +226,11 @@ loose shape — exact wording/rolls will vary.
 
 ## Development
 
-`grid.js` is pure (no SillyTavern globals, no network), so it is unit-tested
-with Node's built-in runner — no dependencies to install:
+`index.js` wires up the settings panel and registers the commands; `bridge.js`,
+`chat.js`, `roster.js`, `combat.js` and `content.js` hold the rest, and reach
+SillyTavern only inside functions, so Node can import them. `grid.js` and
+`folder.js` are pure and unit-tested, as are the helpers in the other modules.
+Tests use Node's built-in runner — no dependencies to install:
 
 ```bash
 npm test

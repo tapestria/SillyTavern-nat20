@@ -31,11 +31,24 @@ function cellKind(grid, cid) {
     return cover ? `cover_${cover}` : 'floor';
 }
 
-function token(row, currentActorId) {
+/**
+ * The test for whether a combatant is on the party's side: it is in the view's
+ * `party_ids`, or its summoner is. Bridge 0.7.x sends no `party_ids`, so
+ * there the `char:` prefix of the ids the engine makes is all there is to read.
+ */
+function partySide(view) {
+    const partyIds = view?.party_ids;
+    if (!Array.isArray(partyIds)) return (id) => String(id ?? '').startsWith('char:');
+    const party = new Set(partyIds);
+    const summons = view.summons ?? {};
+    return (id) => party.has(id) || party.has(summons[id]?.owner_id);
+}
+
+function token(row, currentActorId, isParty) {
     return {
         entityId: row.entity_id,
         name: row.name ?? row.entity_id,
-        side: String(row.entity_id ?? '').startsWith('char:') ? 'pc' : 'foe',
+        side: isParty(row.entity_id) ? 'pc' : 'foe',
         dead: Boolean(row.dead),
         current: row.entity_id === currentActorId,
     };
@@ -57,11 +70,12 @@ export function buildGrid(view) {
     const height = grid.height ?? 0;
     const currentActorId = String(view?.current_actor ?? '').split(' ')[0];
 
+    const isParty = partySide(view);
     const stacks = new Map();
     for (const row of view?.order ?? []) {
         if (!row?.zone) continue;
         if (!stacks.has(row.zone)) stacks.set(row.zone, []);
-        stacks.get(row.zone).push(token(row, currentActorId));
+        stacks.get(row.zone).push(token(row, currentActorId, isParty));
     }
 
     const cells = [];

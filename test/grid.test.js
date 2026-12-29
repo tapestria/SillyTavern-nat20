@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import { buildGrid, renderGrid } from '../grid.js';
 
 /** A bridge GET /v1/combat/{cid} payload, overridable per test. */
-function view({ order = [], grid = {}, current_actor = '' } = {}) {
+function view({ order = [], grid = {}, current_actor = '', ...rest } = {}) {
     return {
+        ...rest,
         round_number: 1,
         current_actor,
         ended: false,
@@ -44,13 +45,38 @@ test('places a combatant token in the cell named by its zone', () => {
     assert.equal(occupied[0].tokens[0].name, 'elara');
 });
 
-test('sides a token by its entity-id prefix', () => {
-    const { cells } = buildGrid(view({
+/** The side of each token, by entity_id. */
+function sides(payload) {
+    return Object.fromEntries(buildGrid(payload).cells.flatMap((c) => c.tokens).map((t) => [t.entityId, t.side]));
+}
+
+test('sides a token by the view\'s party_ids, whatever its id looks like', () => {
+    const built = sides(view({
+        party_ids: ['pc-7'],
+        order: [combatant('pc-7', '0,0'), combatant('char:impostor', '1,0'), combatant('mon:goblin-warrior-1', '2,0')],
+    }));
+
+    assert.deepEqual(built, { 'pc-7': 'pc', 'char:impostor': 'foe', 'mon:goblin-warrior-1': 'foe' });
+});
+
+test('sides a summon with its owner', () => {
+    const mine = 'summon:pc-7:draconic-spirit:1';
+    const theirs = 'summon:mon:mage-1:draconic-spirit:1';
+    const built = sides(view({
+        party_ids: ['pc-7'],
+        summons: { [mine]: { owner_id: 'pc-7' }, [theirs]: { owner_id: 'mon:mage-1' } },
+        order: [combatant(mine, '0,0'), combatant(theirs, '1,0')],
+    }));
+
+    assert.deepEqual(built, { [mine]: 'pc', [theirs]: 'foe' });
+});
+
+test('falls back to the entity-id prefix when the view has no party_ids', () => {
+    const built = sides(view({
         order: [combatant('char:elara', '0,0'), combatant('mon:goblin-warrior-1', '1,0')],
     }));
 
-    assert.equal(cells[0].tokens[0].side, 'pc');
-    assert.equal(cells[1].tokens[0].side, 'foe');
+    assert.deepEqual(built, { 'char:elara': 'pc', 'mon:goblin-warrior-1': 'foe' });
 });
 
 test('marks the current actor', () => {
