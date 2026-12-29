@@ -4,6 +4,14 @@
 [![Engine: nat20](https://img.shields.io/badge/engine-nat20-green.svg)](https://github.com/tapestria/nat20)
 [![By: tapestria.quest](https://img.shields.io/badge/by-tapestria.quest-8a2be2.svg)](https://tapestria.quest)
 
+> **Deprecated since 29 December 2026.** Version 0.3.0 is the last planned release, and there will be no
+> new features. For fifth edition rules in SillyTavern, use
+> **[SillyTavern-Glitnir](https://github.com/tapestria/SillyTavern-Glitnir)**: there is nothing to run beside
+> SillyTavern, the model calls the tools by itself, and your characters and campaigns are saved.
+>
+> This extension keeps working. Stay with it if you play offline or without an account, use Text Completion
+> or a model without function calling, or need homebrew spells and classes.
+
 **Real 5e SRD dice and rules in your SillyTavern chats.** The model narrates; the
 rules engine decides attacks, damage, checks, saves and spells.
 
